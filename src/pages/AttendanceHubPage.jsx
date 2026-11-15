@@ -77,7 +77,6 @@ export default function AttendanceHubPage() {
     <div className="screen attendance-screen">
       <header className="attendance-header">
         <div className="attendance-header__copy">
-          <p className="eyebrow">Today&apos;s duty</p>
           <h1>Attendance</h1>
         </div>
         <Badge tone={status.tone} dot>
@@ -139,9 +138,9 @@ export default function AttendanceHubPage() {
               <ChevronRight size={14} aria-hidden="true" />
             </Link>
           </div>
-          <div className="record-list">
+          <div className="record-list record-list--grouped">
             {groupRecords.slice(0, 3).map((record) => (
-              <RecordCard key={record.id} record={record} />
+              <RecordCard key={record.id} record={record} variant="history" />
             ))}
           </div>
         </section>

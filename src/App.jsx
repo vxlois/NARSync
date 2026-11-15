@@ -9,7 +9,6 @@ import DashboardPage from './pages/DashboardPage'
 import DutyDetailsPage from './pages/DutyDetailsPage'
 import FaceRegistrationPage from './pages/FaceRegistrationPage'
 import AttendanceHubPage from './pages/AttendanceHubPage'
-import AttendanceDetailsPage from './pages/AttendanceDetailsPage'
 import CapturePage from './pages/CapturePage'
 import ReviewPage from './pages/ReviewPage'
 import SuccessPage from './pages/SuccessPage'
@@ -74,11 +73,11 @@ export default function App() {
             <Route path="/attendance" element={<AttendanceHubPage />} />
             <Route
               path="/attendance/details"
-              element={<AttendanceDetailsPage />}
+              element={<Navigate to="/attendance" replace />}
             />
             <Route
               path="/attendance/group-photo"
-              element={<Navigate to="/attendance/details" replace />}
+              element={<Navigate to="/attendance" replace />}
             />
             <Route path="/attendance/:type/capture" element={<CapturePage />} />
             <Route path="/attendance/:type/review" element={<ReviewPage />} />

@@ -4,7 +4,7 @@ import { minutesSinceMidnight, philippinesDateKey } from './format'
 export const STATUS_META = {
   present: { label: 'Present', tone: 'success' },
   late: { label: 'Late', tone: 'warning' },
-  incomplete: { label: 'Missing time out', tone: 'warning' },
+  incomplete: { label: 'Incomplete', tone: 'warning' },
   in_progress: { label: 'On duty', tone: 'violet' },
   absent: { label: 'Absent', tone: 'danger' },
 }

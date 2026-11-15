@@ -141,7 +141,7 @@ export default function AttendanceSessionCard({
       <GroupDutyCard
         group={group}
         status={status}
-        to="/attendance/details"
+        to="/attendance"
         titleId="today-session-title"
       >
         <div className="attendance-group__body attendance-group__body--summary">

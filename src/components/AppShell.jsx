@@ -8,7 +8,6 @@ const NAV_ROUTES = [
   '/dashboard',
   '/duty',
   '/attendance',
-  '/attendance/details',
   '/history',
   '/profile',
   '/settings',

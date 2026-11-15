@@ -326,7 +326,7 @@
   border-radius: 999px;
   background: var(--violet-600);
   color: var(--white);
-  font-size: 12px;
+  font-size: 0.64rem;
   font-weight: 750;
   letter-spacing: 0;
 }
@@ -2332,16 +2332,66 @@
 .history-tools {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.history-tools__row {
+  display: flex;
+  align-items: stretch;
   gap: 10px;
 }
 
 .history-search {
-  min-height: 46px;
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+}
+
+.history-search .input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.month-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  min-height: 50px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--violet-900);
+  font-size: 0.78rem;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.month-picker:focus-within {
+  border-color: var(--violet-600);
+  box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.11);
+}
+
+.month-picker__value {
+  font-size: 0.78rem;
+}
+
+.month-picker__select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .filter-chips {
   display: flex;
-  gap: 7px;
+  gap: 8px;
   overflow-x: auto;
   padding: 1px 1px 4px;
   scrollbar-width: none;
@@ -2354,15 +2404,16 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   flex-shrink: 0;
-  padding: 7px 11px;
+  min-height: 38px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
   font-size: 0.7rem;
-  font-weight: 650;
+  font-weight: 700;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
@@ -2378,61 +2429,144 @@
 }
 
 .chip__count {
-  color: var(--muted-soft);
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--violet-050);
+  color: var(--violet-700);
   font-size: 0.6rem;
-  font-weight: 700;
+  font-weight: 750;
 }
 
 .chip.is-active .chip__count {
-  color: rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--white);
 }
 
-.date-filter {
+.history-groups {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 18px;
 }
 
-.date-filter__field {
+.history-group {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-height: 43px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
+  flex-direction: column;
+  gap: 9px;
+}
+
+.history-group__title {
   color: var(--muted);
-}
-
-.date-filter__field input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ink);
-  font-size: 0.75rem;
-}
-
-.date-filter__field input::-webkit-calendar-picker-indicator {
-  opacity: 0.5;
-}
-
-.history-result-count {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--muted);
-  font-size: 0.69rem;
+  font-size: 0.98rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 .record-list {
   display: flex;
   flex-direction: column;
   gap: 9px;
+}
+
+.record-list--grouped {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.record-list--grouped .record-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.record-list--grouped .record-card + .record-card {
+  border-top: 1px solid var(--border);
+}
+
+.record-list--grouped .record-card:hover {
+  border-color: transparent;
+  background: var(--surface-muted);
+  box-shadow: none;
+}
+
+.record-card--history {
+  gap: 10px;
+  padding: 12px;
+}
+
+.record-card--history .record-card__date {
+  width: 56px;
+  min-height: 72px;
+  border-radius: 14px;
+}
+
+.record-card--history.is-today .record-card__date {
+  background: var(--violet-900);
+  color: var(--white);
+}
+
+.record-card--history .record-card__day {
+  font-size: 1.12rem;
+}
+
+.record-card--history .record-card__body {
+  padding-top: 2px;
+}
+
+.record-card__weekday-name {
+  margin-top: 4px;
+  color: var(--violet-700);
+  font-size: 0.58rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.record-card--history.is-today .record-card__weekday-name {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.record-card__hospital {
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.record-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin-top: 7px;
+}
+
+.record-card--history .badge {
+  padding: 4px 9px;
+  font-size: 0.63rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.record-card__range {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.record-card__range--warning {
+  color: var(--warning);
+}
+
+.record-card__range--danger {
+  color: var(--danger);
 }
 
 .skeleton-record {

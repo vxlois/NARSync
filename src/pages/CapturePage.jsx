@@ -45,9 +45,7 @@ export default function CapturePage() {
   const alreadyTimedOut = Boolean(groupRecord?.timeOut)
   const hasValidSchedule = Boolean(group?.session?.valid)
   const retrievedLocation = group ? getGroupLocation(group) : null
-  const attendancePath = group
-    ? `/attendance/details?group=${group.id}`
-    : '/attendance/details'
+  const attendancePath = '/attendance'
   const timeInAccess = getTimeInAccess(group, now)
   const timeOutAccess = getTimeOutAccess(group, now)
 

@@ -50,20 +50,19 @@ export default function DutyCard({ link = true, className = '', compact = false 
       ? 'onDuty'
       : 'upcoming'
   const statusMeta = STATUS_META[status]
-  const groupQuery = `?group=${encodeURIComponent(group.id)}`
 
   const actionHint = (() => {
     if (status === 'onDuty') {
       return timeOutAccess.isOpen
-        ? 'Available now, at the hospital only'
+        ? 'Available now'
         : timeOutAccess.hasSchedule
           ? `Available from ${timeOutAccess.label}`
           : 'Waiting for your duty end time'
     }
     if (!timeInAccess.hasSchedule) return 'Schedule not published yet'
     return timeInAccess.isOpen
-      ? 'Available now, at the hospital only'
-      : `Opens at ${timeInAccess.label}, at the hospital only`
+      ? 'Available now'
+      : `Opens at ${timeInAccess.label}`
   })()
 
   const subtitle = (() => {
@@ -129,11 +128,7 @@ export default function DutyCard({ link = true, className = '', compact = false 
             block
             className="duty-card__action-button"
             icon={status === 'onDuty' ? LogOut : LogIn}
-            onClick={() =>
-              navigate(
-                `/attendance/${status === 'onDuty' ? 'time-out' : 'time-in'}/capture${groupQuery}`,
-              )
-            }
+            onClick={() => navigate('/attendance')}
           >
             {status === 'onDuty' ? 'Time out' : 'Time in'}
           </Button>

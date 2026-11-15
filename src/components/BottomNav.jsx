@@ -7,7 +7,7 @@ const ITEMS = [
     to: '/attendance',
     label: 'Attendance',
     icon: ScanLine,
-    match: ['/attendance', '/attendance/details'],
+    match: ['/attendance'],
   },
   { to: '/history', label: 'History', icon: History, match: ['/history'] },
   { to: '/profile', label: 'Profile', icon: UserRound, match: ['/profile', '/settings'] },
