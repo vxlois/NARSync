@@ -863,7 +863,74 @@
 }
 
 .duty-card__meta svg {
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.duty-card__status.badge {
+  padding: 5px 10px;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.duty-card__badge.badge {
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--white);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.duty-card__subtitle {
+  position: relative;
+  z-index: 1;
+  margin-top: -5px;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.duty-card__action {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.duty-card__action-button.btn {
+  min-height: 52px;
+  border-radius: 15px;
+  background: var(--white);
+  color: var(--violet-900);
+  font-size: 0.95rem;
+  box-shadow: 0 12px 24px -18px rgba(0, 0, 0, 0.7);
+}
+
+.duty-card__action-button.btn:hover:not(:disabled) {
+  background: var(--violet-050);
+}
+
+.duty-card__hint {
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.duty-card__recorded {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--white);
+  font-size: 0.84rem;
+  font-weight: 650;
+  line-height: 1.45;
 }
 
 .duty-card__link {
@@ -872,16 +939,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: -2px -4px -4px;
-  padding: 7px 4px;
+  margin: 0 -4px -4px;
+  padding: 12px 4px 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 0.72rem;
-  font-weight: 650;
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .duty-card__link:hover {
-  color: var(--white);
+  color: var(--violet-100);
 }
 
 .duty-card--compact {
@@ -899,10 +967,14 @@
   padding-top: 10px;
 }
 
+.duty-card--compact .duty-card__meta span {
+  font-size: 12px;
+}
+
 .duty-card--compact .duty-card__link {
   margin-top: -1px;
-  padding: 5px 4px;
-  font-size: 0.68rem;
+  padding: 10px 4px 5px;
+  font-size: 12px;
 }
 
 .duty-card--selectable {
