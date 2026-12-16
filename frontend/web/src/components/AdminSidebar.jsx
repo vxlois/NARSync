@@ -1,0 +1,63 @@
+import { NavLink } from 'react-router-dom'
+import { useAdmin } from '../contexts/AdminContext'
+import Avatar from './Avatar'
+import SidebarIllustration from './SidebarIllustration'
+import { ADMIN_NAV } from './adminNav'
+
+export default function AdminSidebar({ open, onClose }) {
+  const { currentUser } = useAdmin()
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`adm-sidebar-scrim ${open ? 'is-open' : ''}`}
+        aria-label="Close navigation"
+        onClick={onClose}
+      />
+      <aside className={`adm-sidebar ${open ? 'is-open' : ''}`} aria-label="Admin navigation">
+        <div className="adm-brand">
+          <img
+            src="/narsync-logo-straight-dark.svg"
+            alt="NARSync"
+            className="adm-brand__logo"
+          />
+        </div>
+
+        <div className="adm-sidebar__hero">
+          <SidebarIllustration />
+        </div>
+
+
+        <nav className="adm-nav">
+          <p className="adm-nav__label">Workspace</p>
+          {ADMIN_NAV.map((item) => {
+            const Icon = item.icon
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `adm-nav__link ${isActive ? 'is-active' : ''}`}
+                onClick={onClose}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{item.label}</span>
+              </NavLink>
+            )
+          })}
+        </nav>
+
+        <div className="adm-sidebar__foot">
+          <div className="adm-role-card">
+            <Avatar name={currentUser.name} size="sm" />
+            <div className="adm-role-card__copy">
+              <strong>{currentUser.name}</strong>
+              <span>{currentUser.label}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </>
+  )
+}

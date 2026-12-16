@@ -2,11 +2,18 @@
 
 NARSync is a centralized attendance monitoring system for the Related Learning
 Experience (RLE) of nursing students at Bicol University Polangui. The repository
-contains two role-specific interfaces served by one React application:
+is organized as a frontend/backend project:
 
-- **Student app** (`/`) — a mobile-first attendance experience for students.
-- **Web dashboard** (`/admin`) — a desktop-first workspace for the RLE Coordinator
-  and Department Head.
+| Application | Location | Stack | Default URL |
+| --- | --- | --- | --- |
+| Student app (mobile-first) | `frontend/mobile` | React 19 + Vite | `http://localhost:5173` |
+| Monitoring dashboard | `frontend/web` | React 19 + Vite | `http://localhost:5174/admin` |
+| REST API | `backend` | Node.js + Express | `http://localhost:5000/api` |
+
+The student application is a mobile-first React web app. It is intentionally kept
+as-is during the restructuring so all existing screens, camera/geolocation
+behaviour, and UI designs are preserved. A future React Native + Expo migration can
+reuse the same pages, contexts, services, and utilities.
 
 ## Features
 
@@ -32,15 +39,70 @@ contains two role-specific interfaces served by one React application:
 
 ## Tech stack
 
-- React 19 + Vite
+- React 19 + Vite for both frontends
 - JavaScript (JSX)
 - React Router
 - Lucide React icons
 - MediaPipe Tasks Vision for face-guidance checks
 - Plain CSS with a shared design system
 - Local Plus Jakarta Sans variable font
+- Node.js + Express for the API
+- npm workspaces for the monorepo
+- PostgreSQL planned under `database/` (not implemented yet)
 
 No UI framework or external state-management library is used.
+
+## Repository structure
+
+```text
+NARSync/
+  frontend/
+    mobile/                 React + Vite student application
+      public/               Static logos and favicons
+      src/
+        assets/             Future bundled assets
+        components/         Student components
+          ui/               Button, Card, Sheet, TextField, etc.
+        contexts/           Session, attendance, theme, and toast state
+        hooks/              Camera and face-check hooks
+        layouts/            AppShell layout and bottom navigation frame
+        pages/              Student screens
+        services/           Local sample data service
+        styles/             Design tokens, shared components, page styles
+        utils/              Dates, attendance rules, GPS, exports, capture
+        App.jsx             Student routes and auth guard
+        main.jsx            Providers and entry point
+    web/                    React + Vite monitoring dashboard
+      public/               Static logos and favicons
+      src/
+        assets/             Future bundled assets
+        components/         Dashboard components and shared admin UI
+        contexts/           Admin session, theme, and toast state
+        hooks/              Future dashboard hooks
+        layouts/            Admin shell, sidebar, topbar
+        pages/              Dashboard screens and personnel login
+        services/           Sample dashboard data and role definitions
+        styles/             Shared tokens, toast styles, admin stylesheet
+        utils/              Formatting and CSV export helpers
+        config/             Cross-application URLs
+        App.jsx             Router and `/admin` mount
+        AdminApp.jsx        Dashboard routes and auth guard
+        main.jsx            Providers and entry point
+  backend/
+    src/
+      config/               Environment configuration
+      controllers/          Request handlers
+      middleware/           Not-found and error handling
+      routes/               API route registration
+      services/             Future business/data-access services
+      app.js                Express application
+      server.js             HTTP server
+  database/
+    migrations/             PostgreSQL migrations (empty placeholder)
+    seeds/                  PostgreSQL seeds (empty placeholder)
+  docs/                     Architecture, development, API, and notes
+  package.json              npm workspace scripts
+```
 
 ## Getting started
 
@@ -49,31 +111,52 @@ No UI framework or external state-management library is used.
 - Node.js 20 or newer
 - npm
 
-### Install and run
+### Install
+
+From the repository root:
 
 ```bash
 npm install
-npm run dev
 ```
 
-Open the URL printed by Vite (usually `http://localhost:5173`). The student
-experience is mobile-first and is centered inside a phone-style frame on desktop.
-The dashboard is available at `/admin`.
+The root uses npm workspaces, so one install covers the mobile app, dashboard,
+and backend.
+
+### Run
+
+Run each process in its own terminal:
+
+```bash
+npm run dev:mobile    # Student app on http://localhost:5173
+npm run dev:web       # Dashboard on http://localhost:5174/admin
+npm run dev:backend   # API on http://localhost:5000
+```
+
+The student experience is mobile-first and is centered inside a phone-style frame
+on desktop. The dashboard is available at `/admin`. Both Vite apps proxy `/api`
+requests to `http://localhost:5000`.
+
+The dashboard's **Open student app** link uses `VITE_STUDENT_APP_URL` (default
+`http://localhost:5173`). Copy `frontend/web/.env.example` to `frontend/web/.env`
+if the student app is served from another origin.
 
 ### Build, preview, and lint
 
 ```bash
-npm run build
-npm run preview
+npm run build          # Build both frontends
+npm run build:mobile
+npm run build:web
+npm run preview:mobile
+npm run preview:web
 npm run lint
 ```
 
 > On Windows, if `npm` is blocked by the PowerShell execution policy, use `npm.cmd`
-> instead, for example `npm.cmd install` and `npm.cmd run dev`.
+> instead, for example `npm.cmd install` and `npm.cmd run dev:mobile`.
 
 ## Sample accounts
 
-The current build uses a local data layer seeded with sample accounts and records.
+The current build uses local data layers seeded with sample accounts and records.
 
 ### Student app
 
@@ -146,7 +229,7 @@ groups' progress.
 
 ## Routes
 
-### Student app
+### Student app (`localhost:5173`)
 
 | Screen | Route |
 | --- | --- |
@@ -163,7 +246,7 @@ groups' progress.
 | Profile | `/profile` |
 | Settings | `/settings` |
 
-### Web dashboard
+### Web dashboard (`localhost:5174`)
 
 | Screen | Route |
 | --- | --- |
@@ -179,41 +262,35 @@ groups' progress.
 | Reports | `/admin/reports` |
 | Settings | `/admin/settings` |
 
-## Project structure
+## Backend API
 
-```text
-src/
-  admin/                  Authorized personnel dashboard
-    components/           Sidebar, topbar, shell, shared admin UI
-    pages/                Dashboard screens, including AdminLoginPage
-    styles/               Admin design system (adm- prefix)
-    utils/                CSV export helpers
-    adminData.js          Personnel accounts, sample admin data, status helpers
-    AdminProvider.jsx     Admin session, role access, and in-memory workspace state
-    AdminApp.jsx          Admin route tree and auth guard
-  components/             Reusable UI and app-specific components
-    ui/                   Button, Card, Sheet, TextField, etc.
-  context/                Student session, attendance, theme, and toast state
-  data/                   Sample student, group, duty, and attendance data
-  pages/                  Student screens
-  styles/                 Design tokens, shared components, and page styles
-  utils/                  Date/time formatting, attendance rules, GPS, and exports
-  App.jsx                 Student routes and auth guard
-  main.jsx                Providers and entry point
-```
+The API is a scaffold for the future database-backed implementation. It currently
+provides:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api` | API metadata |
+| `GET /api/health` | Health and uptime check |
+
+Configure the port and allowed origins by copying `backend/.env.example` to
+`backend/.env`. See [`docs/api.md`](docs/api.md) for response examples.
 
 ## Data and integration
 
-- `src/data/sampleData.js` holds the student-facing sample dataset: account,
-  assigned groups, duty sessions, facilities, and attendance history.
-- `src/admin/adminData.js` holds the dashboard's personnel accounts, students,
-  groups, schedules, locations, records, notifications, and settings.
+- `frontend/mobile/src/services/sampleData.js` holds the student-facing sample
+  dataset: account, assigned groups, duty sessions, facilities, and attendance
+  history.
+- `frontend/web/src/services/adminData.js` holds the dashboard's personnel
+  accounts, students, groups, schedules, locations, records, notifications, and
+  settings.
 - Student and admin state are managed by `AppProvider` and `AdminProvider`
   respectively. Both are isolated from the screens, so the shared API and database
   can replace the local data layer without rewriting the UI.
 - Admin sessions are scoped to the browser tab through `sessionStorage`; student
   attendance state is held in React state for the current session.
 - CSV exports and face-guidance processing run entirely in the browser.
+- The PostgreSQL database, migrations, and seeds are not implemented yet.
+  `database/migrations` and `database/seeds` are empty placeholders.
 
 ## Behaviour and data rules
 
@@ -241,7 +318,20 @@ toggle so authentication stays focused and consistent.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the Vite development server |
-| `npm run build` | Create a production build |
-| `npm run preview` | Preview the production build locally |
-| `npm run lint` | Run the linter |
+| `npm run dev:mobile` | Start the student app on port 5173 |
+| `npm run dev:web` | Start the dashboard on port 5174 |
+| `npm run dev:backend` | Start the API with Node watch mode |
+| `npm run build` | Build both frontends |
+| `npm run build:mobile` | Build the student app |
+| `npm run build:web` | Build the dashboard |
+| `npm run preview:mobile` | Preview the student production build |
+| `npm run preview:web` | Preview the dashboard production build |
+| `npm run start:backend` | Start the API without watch mode |
+| `npm run lint` | Run the linter across workspaces |
+
+## Documentation
+
+- [`docs/architecture.md`](docs/architecture.md) — structure, responsibilities, and data flow
+- [`docs/development.md`](docs/development.md) — setup, scripts, and troubleshooting
+- [`docs/api.md`](docs/api.md) — current API endpoints and error format
+- [`docs/restructuring-notes.md`](docs/restructuring-notes.md) — what moved and what stayed the same

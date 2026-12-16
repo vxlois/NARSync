@@ -3,25 +3,22 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "description": "NARSync attendance monitoring system for nursing RLE",
+  "workspaces": [
+    "frontend/mobile",
+    "frontend/web",
+    "backend"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
-    "@mediapipe/tasks-vision": "^1.4.0",
-    "lucide-react": "^1.63.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.5"
-  },
-  "devDependencies": {
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "oxlint": "^1.89.0",
-    "vite": "^8.3.5"
+    "dev:mobile": "npm run dev --workspace @narsync/mobile",
+    "dev:web": "npm run dev --workspace @narsync/web",
+    "dev:backend": "npm run dev --workspace @narsync/backend",
+    "start:backend": "npm run start --workspace @narsync/backend",
+    "build": "npm run build --workspace @narsync/mobile && npm run build --workspace @narsync/web",
+    "build:mobile": "npm run build --workspace @narsync/mobile",
+    "build:web": "npm run build --workspace @narsync/web",
+    "preview:mobile": "npm run preview --workspace @narsync/mobile",
+    "preview:web": "npm run preview --workspace @narsync/web",
+    "lint": "npm run lint --workspaces --if-present"
   }
 }
