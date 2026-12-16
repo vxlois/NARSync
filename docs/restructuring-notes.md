@@ -43,8 +43,7 @@ feature logic.
 
 ## Deliberate non-goal
 
-The student application was kept as a mobile-first React + Vite app. Converting it
-to React Native + Expo would require reimplementing every screen and would change
-the current UI and behaviour, so it was not done as part of this reorganization.
-The folder structure keeps screens, hooks, contexts, services, and utilities
-separated to make a future Expo migration incremental.
+The student application was originally kept as a mobile-first React + Vite app
+during the repository restructuring; it has since been migrated to React Native +
+Expo to ship as an Android APK. The folder structure keeps screens, contexts,
+services, and utilities separated.

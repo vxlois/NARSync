@@ -6,14 +6,14 @@ is organized as a frontend/backend project:
 
 | Application | Location | Stack | Default URL |
 | --- | --- | --- | --- |
-| Student app (mobile-first) | `frontend/mobile` | React 19 + Vite | `http://localhost:5173` |
+| Student app (mobile) | `frontend/mobile` | React Native 0.88 + Expo SDK 58 | Expo dev server (Android APK) |
 | Monitoring dashboard | `frontend/web` | React 19 + Vite | `http://localhost:5174/admin` |
 | REST API | `backend` | Node.js + Express | `http://localhost:5000/api` |
 
-The student application is a mobile-first React web app. It is intentionally kept
-as-is during the restructuring so all existing screens, camera/geolocation
-behaviour, and UI designs are preserved. A future React Native + Expo migration can
-reuse the same pages, contexts, services, and utilities.
+The student application is a native React Native app built with Expo and shipped as
+an Android APK. It preserves the screens, design, and workflows of the original
+mobile-first web app using native components (no WebView). The monitoring dashboard
+remains a React + Vite web app.
 
 ## Features
 
@@ -21,8 +21,8 @@ reuse the same pages, contexts, services, and utilities.
 
 - Student-only sign-in with sample credentials and Google sign-in flow
 - Assigned RLE groups, duty details, and group rosters
-- One-time facial registration with live camera guidance
-- Time in and time out with group photo capture, live GPS, and geofence checks
+- One-time facial registration with native camera capture and on-device face check
+- Time in and time out with group photo capture, native GPS, and geofence checks
 - Evidence review, confirmation, and success states
 - Searchable and filterable attendance history
 - Profile, attendance preferences, and account settings
@@ -39,13 +39,13 @@ reuse the same pages, contexts, services, and utilities.
 
 ## Tech stack
 
-- React 19 + Vite for both frontends
+- React 19 + Expo (React Native 0.88) for the mobile app
+- React 19 + Vite for the web dashboard
 - JavaScript (JSX)
-- React Router
-- Lucide React icons
-- MediaPipe Tasks Vision for face-guidance checks
-- Plain CSS with a shared design system
-- Local Plus Jakarta Sans variable font
+- React Navigation (mobile) and React Router (web)
+- Lucide icons
+- Expo Camera, Expo Location, ML Kit face detection (mobile)
+- Plus Jakarta Sans font (bundled with Expo on mobile)
 - Node.js + Express for the API
 - npm workspaces for the monorepo
 - PostgreSQL planned under `database/` (not implemented yet)
@@ -57,21 +57,20 @@ No UI framework or external state-management library is used.
 ```text
 NARSync/
   frontend/
-    mobile/                 React + Vite student application
-      public/               Static logos and favicons
+    mobile/                 React Native + Expo student application
+      android/              Generated native Android project (after prebuild)
+      app.json              Expo app configuration and permissions
+      index.js              Expo entry point
       src/
-        assets/             Future bundled assets
+        assets/             Brand SVG components and mark
         components/         Student components
           ui/               Button, Card, Sheet, TextField, etc.
         contexts/           Session, attendance, theme, and toast state
-        hooks/              Camera and face-check hooks
-        layouts/            AppShell layout and bottom navigation frame
         pages/              Student screens
         services/           Local sample data service
-        styles/             Design tokens, shared components, page styles
-        utils/              Dates, attendance rules, GPS, exports, capture
-        App.jsx             Student routes and auth guard
-        main.jsx            Providers and entry point
+        theme/              Design tokens (light/dark)
+        utils/              Dates, attendance rules, GPS, face check, exports
+        App.jsx             Native stack navigation, auth guard, bottom nav
     web/                    React + Vite monitoring dashboard
       public/               Static logos and favicons
       src/
@@ -110,6 +109,9 @@ NARSync/
 
 - Node.js 20 or newer
 - npm
+- For the mobile app: Android Studio with the Android SDK and a JDK 17+ (JDK 21
+  recommended) to build the native Android project; or Expo Go on a device for
+  JS-only development (ML Kit face detection requires a development/release build)
 
 ### Install
 
@@ -127,14 +129,15 @@ and backend.
 Run each process in its own terminal:
 
 ```bash
-npm run dev:mobile    # Student app on http://localhost:5173
+npm run dev:mobile    # Student app: start the Expo dev server
 npm run dev:web       # Dashboard on http://localhost:5174/admin
 npm run dev:backend   # API on http://localhost:5000
 ```
 
-The student experience is mobile-first and is centered inside a phone-style frame
-on desktop. The dashboard is available at `/admin`. Both Vite apps proxy `/api`
-requests to `http://localhost:5000`.
+For the student app, open the project with Expo Go or run `npm run android:mobile`
+to build and launch the native Android app on an emulator or connected device.
+The dashboard is available at `/admin`. The web app proxies `/api` requests to
+`http://localhost:5000`.
 
 The dashboard's **Open student app** link uses `VITE_STUDENT_APP_URL` (default
 `http://localhost:5173`). Copy `frontend/web/.env.example` to `frontend/web/.env`
@@ -143,13 +146,23 @@ if the student app is served from another origin.
 ### Build, preview, and lint
 
 ```bash
-npm run build          # Build both frontends
-npm run build:mobile
-npm run build:web
-npm run preview:mobile
-npm run preview:web
+npm run build              # Export the mobile bundle and build the web dashboard
+npm run build:mobile       # Export the Android JS bundle (expo export)
+npm run build:web          # Build the dashboard
+npm run android:mobile     # Build and run the native Android app
 npm run lint
 ```
+
+To produce a release APK locally:
+
+```bash
+cd frontend/mobile
+npx expo prebuild --platform android
+cd android
+./gradlew assembleRelease
+```
+
+The APK is written to `frontend/mobile/android/app/build/outputs/apk/release/`.
 
 > On Windows, if `npm` is blocked by the PowerShell execution policy, use `npm.cmd`
 > instead, for example `npm.cmd install` and `npm.cmd run dev:mobile`.
@@ -172,8 +185,9 @@ The current build uses local data layers seeded with sample accounts and records
 | RLE Coordinator | `bryan.bejer@bup.edu.ph` | `narsync` |
 | Department Head | `artemio.rivera@bup.edu.ph` | `narsync` |
 
-Students sign in through `/login`. Authorized personnel sign in separately through
-`/admin/login`. The mobile app does not expose personnel login or role selection.
+Students sign in through the student app. Authorized personnel sign in separately
+through `/admin/login`. The mobile app does not expose personnel login or role
+selection.
 
 ## Student workflow
 
@@ -181,8 +195,8 @@ Students sign in through `/login`. Authorized personnel sign in separately throu
 2. Open **Facial registration**, allow camera access, center your face in the guide,
    and capture the frontal photo. Registration is completed once and locked afterward.
 3. From the **Dashboard**, choose **Time In**. The action opens at the published
-   time-in window and uses the live front camera for verification.
-4. Allow location access so the live GPS reading can be checked against the assigned
+   time-in window and captures a photo with the front camera for verification.
+4. Allow location access so the GPS reading can be checked against the assigned
    facility's saved pin and check-in radius.
 5. Review the attendance type, timestamp, GPS reading, geofence result, and duty
    location. Submit and confirm.
@@ -229,22 +243,24 @@ groups' progress.
 
 ## Routes
 
-### Student app (`localhost:5173`)
+### Student app
 
 | Screen | Route |
 | --- | --- |
-| Student login | `/login` |
-| Dashboard | `/dashboard` |
-| Duty assignment | `/duty` |
-| Facial registration | `/face-registration` |
-| Attendance hub | `/attendance` |
-| Time in/out camera | `/attendance/:type/capture` |
-| Time in/out review | `/attendance/:type/review` |
-| Submission success | `/attendance/success/:recordId` |
-| Attendance history | `/history` |
-| Attendance record details | `/history/:recordId` |
-| Profile | `/profile` |
-| Settings | `/settings` |
+| Student login | `Login` |
+| Dashboard | `Dashboard` |
+| Duty assignment | `DutyDetails` |
+| Facial registration | `FaceRegistration` |
+| Attendance hub | `AttendanceHub` |
+| Time in/out camera | `Capture` |
+| Time in/out review | `Review` |
+| Submission success | `Success` |
+| Attendance history | `History` |
+| Attendance record details | `RecordDetails` |
+| Profile | `Profile` |
+| Settings | `Settings` |
+
+Screens are native React Navigation stack routes rather than browser URLs.
 
 ### Web dashboard (`localhost:5174`)
 
@@ -287,8 +303,10 @@ Configure the port and allowed origins by copying `backend/.env.example` to
   respectively. Both are isolated from the screens, so the shared API and database
   can replace the local data layer without rewriting the UI.
 - Admin sessions are scoped to the browser tab through `sessionStorage`; student
-  attendance state is held in React state for the current session.
-- CSV exports and face-guidance processing run entirely in the browser.
+  attendance state and facial registration are persisted on-device with
+  AsyncStorage, while theme preferences use the same storage.
+- CSV exports on mobile share a generated file; PDF exports open the native print
+  dialog. Face checks run on-device with ML Kit after capture.
 - The PostgreSQL database, migrations, and seeds are not implemented yet.
   `database/migrations` and `database/seeds` are empty placeholders.
 
@@ -304,8 +322,10 @@ Configure the port and allowed origins by copying `backend/.env.example` to
   after 7:15 AM is marked late.
 - Geofence checks use a fresh, high-accuracy GPS reading compared against the
   assigned facility's saved pin and radius with the haversine formula.
-- Facial registration and attendance capture use the live front camera. Photos are
-  taken only when the user taps the capture button.
+- Face checks run on the captured photo using on-device ML Kit detection (live
+  guidance is an approximate circle overlay). Photos are taken only when the user
+  taps the capture button. If ML Kit is unavailable (for example in Expo Go), the
+  captured-photo check is skipped with a visible notice.
 
 ## Theming
 
@@ -318,14 +338,13 @@ toggle so authentication stays focused and consistent.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev:mobile` | Start the student app on port 5173 |
+| `npm run dev:mobile` | Start the Expo dev server for the student app |
+| `npm run android:mobile` | Build and run the student app on Android |
 | `npm run dev:web` | Start the dashboard on port 5174 |
 | `npm run dev:backend` | Start the API with Node watch mode |
-| `npm run build` | Build both frontends |
-| `npm run build:mobile` | Build the student app |
+| `npm run build` | Export the mobile bundle and build the dashboard |
+| `npm run build:mobile` | Export the student app Android bundle |
 | `npm run build:web` | Build the dashboard |
-| `npm run preview:mobile` | Preview the student production build |
-| `npm run preview:web` | Preview the dashboard production build |
 | `npm run start:backend` | Start the API without watch mode |
 | `npm run lint` | Run the linter across workspaces |
 

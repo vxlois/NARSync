@@ -1,7 +1,7 @@
 # Assets
 
-Static brand files (logos, favicons) are served from `public/` so that the HTML
-shell and theme logic can reference stable absolute paths.
+Bundled brand assets for the mobile app live here. `NarsyncLogos.jsx` contains
+the NARSync logo components rendered with `react-native-svg`.
 
-Place future imported assets (images, illustrations, fonts, and other bundled
-files) in this folder and import them from components or pages.
+Place future imported images, illustrations, and other bundled files in this
+folder and import them from components or pages.

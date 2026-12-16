@@ -1,20 +1,11 @@
+import * as FileSystem from 'expo-file-system/legacy'
+import * as Print from 'expo-print'
+import * as Sharing from 'expo-sharing'
 import { statusMeta } from './attendance'
 import { formatDateLong, formatTime } from './format'
 
 function csvCell(value) {
   return `"${String(value ?? '').replace(/"/g, '""')}"`
-}
-
-function downloadBlob(filename, content, type) {
-  const blob = new Blob([content], { type })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }
 
 function escapeHtml(value) {
@@ -40,7 +31,8 @@ function recordRows(record) {
   ]
 }
 
-export function exportRecordCsv(record, student) {
+/** Write the record as a CSV file and open the Android share sheet. */
+export async function exportRecordCsv(record, student) {
   const rows = [
     ['NARSync attendance record'],
     ['Student', student?.name ?? '—'],
@@ -48,17 +40,23 @@ export function exportRecordCsv(record, student) {
     ...recordRows(record),
   ]
   const csv = rows.map((row) => row.map(csvCell).join(',')).join('\r\n')
-  downloadBlob(
-    `narsync-attendance-${record.date}.csv`,
-    `\ufeff${csv}`,
-    'text/csv;charset=utf-8',
-  )
+  const path = `${FileSystem.cacheDirectory}narsync-attendance-${record.date}.csv`
+  await FileSystem.writeAsStringAsync(path, `\ufeff${csv}`, {
+    encoding: FileSystem.EncodingType.UTF8,
+  })
+
+  const available = await Sharing.isAvailableAsync()
+  if (!available) return { shared: false, path }
+  await Sharing.shareAsync(path, {
+    mimeType: 'text/csv',
+    dialogTitle: 'Export attendance record',
+    UTI: 'public.comma-separated-values-text',
+  })
+  return { shared: true, path }
 }
 
-export function exportRecordPdf(record, student) {
-  const printWindow = window.open('', '_blank', 'width=820,height=900')
-  if (!printWindow) return false
-
+/** Open the native print sheet; Android offers "Save as PDF" there. */
+export async function exportRecordPdf(record, student) {
   const rows = recordRows(record)
     .map(
       ([label, value]) =>
@@ -66,7 +64,9 @@ export function exportRecordPdf(record, student) {
     )
     .join('')
 
-  printWindow.document.write(`<!doctype html>
+  try {
+    await Print.printAsync({
+      html: `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -87,9 +87,10 @@ export function exportRecordPdf(record, student) {
   <table>${rows}</table>
   <footer>Generated from NARSync attendance history.</footer>
 </body>
-</html>`)
-  printWindow.document.close()
-  printWindow.focus()
-  window.setTimeout(() => printWindow.print(), 250)
-  return true
+</html>`,
+    })
+    return true
+  } catch {
+    return false
+  }
 }

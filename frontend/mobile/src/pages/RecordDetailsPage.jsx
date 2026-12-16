@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigation, useRoute } from '@react-navigation/native'
 import {
   CalendarX2,
   Check,
@@ -9,51 +8,86 @@ import {
   MapPin,
   Stethoscope,
   Users,
-} from 'lucide-react'
+} from 'lucide-react-native'
+import { useEffect, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
 import InlineNotice from '../components/InlineNotice'
 import PageHeader from '../components/PageHeader'
 import StatusPill from '../components/StatusPill'
+import AppText from '../components/ui/AppText'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import DetailRow from '../components/ui/DetailRow'
 import EmptyState from '../components/ui/EmptyState'
+import Screen from '../components/ui/Screen'
 import { useApp } from '../contexts/AppContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { getTimeOutAccess } from '../utils/attendance'
-import { dateKey, formatCoords, formatDateLong, formatDayParts, formatTime } from '../utils/format'
+import {
+  formatCoords,
+  formatDateLong,
+  formatDayParts,
+  formatTime,
+  philippinesDateKey,
+} from '../utils/format'
 
 function TimelineEntry({ label, evidence, emptyText }) {
+  const { tokens } = useTheme()
   return (
-    <div className="record-timeline__item">
-      <span className={`record-timeline__dot ${evidence ? 'is-done' : ''}`.trim()} aria-hidden="true">
-        {evidence && <Check size={9} strokeWidth={3} />}
-      </span>
-      <div className="record-timeline__title">
-        <strong>{label}</strong>
-        <span>{evidence ? formatTime(evidence.at) : 'Not recorded'}</span>
-      </div>
-      {evidence ? (
-        <>
-          <p className="record-timeline__meta">{evidence.locationName}</p>
-          <div className="record-timeline__foot">
-            <span>
-              <MapPin size={11} aria-hidden="true" />
-              {formatCoords(evidence.coords)}
-            </span>
-            <span>
-              <ImageIcon size={11} aria-hidden="true" />
-              {evidence.photoLabel || 'Individual photo'}
-            </span>
-          </div>
-        </>
-      ) : (
-        <p className="record-timeline__meta">{emptyText}</p>
-      )}
-    </div>
+    <View style={styles.timelineItem}>
+      <View
+        style={[
+          styles.timelineDot,
+          {
+            backgroundColor: evidence ? tokens.violet900 : tokens.surfaceMuted,
+            borderColor: evidence ? tokens.violet900 : tokens.border,
+          },
+        ]}
+      >
+        {evidence ? <Check size={9} strokeWidth={3} color="#FFFFFF" /> : null}
+      </View>
+      <View style={styles.timelineBody}>
+        <View style={styles.timelineTitleRow}>
+          <AppText style={[styles.timelineTitle, { color: tokens.ink }]}>{label}</AppText>
+          <AppText style={[styles.timelineTime, { color: tokens.muted }]}>
+            {evidence ? formatTime(evidence.at) : 'Not recorded'}
+          </AppText>
+        </View>
+        {evidence ? (
+          <>
+            <AppText style={[styles.timelineMeta, { color: tokens.muted }]}>
+              {evidence.locationName}
+            </AppText>
+            <View style={styles.timelineFoot}>
+              <View style={styles.timelineMetaItem}>
+                <MapPin size={11} color={tokens.mutedSoft} />
+                <AppText style={[styles.timelineMetaText, { color: tokens.mutedSoft }]}>
+                  {formatCoords(evidence.coords)}
+                </AppText>
+              </View>
+              <View style={styles.timelineMetaItem}>
+                <ImageIcon size={11} color={tokens.mutedSoft} />
+                <AppText style={[styles.timelineMetaText, { color: tokens.mutedSoft }]}>
+                  {evidence.photoLabel || 'Individual photo'}
+                </AppText>
+              </View>
+            </View>
+          </>
+        ) : (
+          <AppText style={[styles.timelineMeta, { color: tokens.muted }]}>
+            {emptyText}
+          </AppText>
+        )}
+      </View>
+    </View>
   )
 }
 
 export default function RecordDetailsPage() {
-  const { recordId } = useParams()
-  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const route = useRoute()
+  const { tokens } = useTheme()
+  const { recordId } = route.params || {}
   const { records, todayRecord, student } = useApp()
   const [now, setNow] = useState(() => Date.now())
   const record = records.find((item) => item.id === recordId)
@@ -62,26 +96,25 @@ export default function RecordDetailsPage() {
         (item) => item.id === (record.groupId || student.group.id),
       ) ?? student.groups[0]
     : null
-  const isToday = record?.date === dateKey()
+  const isToday = record?.date === philippinesDateKey()
   const isOpenSession = Boolean(isToday && record?.timeIn && !record?.timeOut)
   const timeOutAccess = getTimeOutAccess(group, now)
   const isWaitingForTimeOut =
-    isOpenSession &&
-    (!timeOutAccess.hasSchedule || !timeOutAccess.isOpen)
+    isOpenSession && (!timeOutAccess.hasSchedule || !timeOutAccess.isOpen)
 
   useEffect(() => {
     if (!isWaitingForTimeOut) return undefined
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
   }, [isWaitingForTimeOut])
 
   if (!record) {
     return (
-      <div className="screen">
+      <Screen>
         <PageHeader
           title="Attendance record"
           eyebrow="History"
-          backTo="/history"
+          backTo="History"
           backLabel="Back to history"
         />
         <EmptyState
@@ -89,60 +122,78 @@ export default function RecordDetailsPage() {
           title="Record not found"
           description="This record is not available in the current session."
           action={
-            <Button variant="secondary" onClick={() => navigate('/history')}>
+            <Button variant="secondary" onPress={() => navigation.navigate('History')}>
               Back to history
             </Button>
           }
         />
-      </div>
+      </Screen>
     )
   }
 
   const day = formatDayParts(record.date)
 
   return (
-    <div className="screen">
+    <Screen>
       <PageHeader
         title="Attendance record"
         eyebrow="Attendance history"
-        backTo="/history"
+        backTo="History"
         backLabel="Back to history"
       />
 
-      <section className="record-hero">
-        <div className="record-hero__top">
-          <div className="record-hero__date">
-            <span className="record-hero__day" aria-hidden="true">{day.day}</span>
-            <div>
-              <h2>{formatDateLong(record.date)}</h2>
-              <p>
+      <View style={[styles.hero, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+        <View style={styles.heroTop}>
+          <View style={styles.heroDateRow}>
+            <View style={[styles.heroDay, { backgroundColor: tokens.violet050 }]}>
+              <AppText style={[styles.heroDayText, { color: tokens.violetInk }]}>
+                {day.day}
+              </AppText>
+            </View>
+            <View style={styles.heroCopy}>
+              <AppText style={[styles.heroTitle, { color: tokens.ink }]}>
+                {formatDateLong(record.date)}
+              </AppText>
+              <AppText style={[styles.heroSub, { color: tokens.muted }]}>
                 {record.duty?.group} · {record.duty?.clinicalArea}
-              </p>
-            </div>
-          </div>
+              </AppText>
+            </View>
+          </View>
           <StatusPill record={record} />
-        </div>
+        </View>
 
-        <div className="record-hero__summary">
-          <span>
-            Time in
-            <strong>{record.timeIn ? formatTime(record.timeIn.at) : '—'}</strong>
-          </span>
-          <span>
-            Time out
-            <strong>{record.timeOut ? formatTime(record.timeOut.at) : '—'}</strong>
-          </span>
-          <span>
-            Duty hours
-            <strong>{record.duty?.shift || '—'}</strong>
-          </span>
-        </div>
-      </section>
+        <View style={[styles.summary, { borderTopColor: tokens.border }]}>
+          <View style={styles.summaryItem}>
+            <AppText style={[styles.summaryLabel, { color: tokens.mutedSoft }]}>
+              Time in
+            </AppText>
+            <AppText style={[styles.summaryValue, { color: tokens.ink }]}>
+              {record.timeIn ? formatTime(record.timeIn.at) : '—'}
+            </AppText>
+          </View>
+          <View style={styles.summaryItem}>
+            <AppText style={[styles.summaryLabel, { color: tokens.mutedSoft }]}>
+              Time out
+            </AppText>
+            <AppText style={[styles.summaryValue, { color: tokens.ink }]}>
+              {record.timeOut ? formatTime(record.timeOut.at) : '—'}
+            </AppText>
+          </View>
+          <View style={styles.summaryItem}>
+            <AppText style={[styles.summaryLabel, { color: tokens.mutedSoft }]}>
+              Duty hours
+            </AppText>
+            <AppText style={[styles.summaryValue, { color: tokens.ink }]}>
+              {record.duty?.shift || '—'}
+            </AppText>
+          </View>
+        </View>
+      </View>
 
       <Card>
-        <h2 className="section__title" style={{ marginBottom: 12 }}>
+        <AppText style={[styles.cardTitle, { color: tokens.ink }]}>
           Attendance timeline
-        </h2>
+        </AppText>
         {!record.timeIn ? (
           <EmptyState
             compact
@@ -151,7 +202,7 @@ export default function RecordDetailsPage() {
             description="There is no time in or time out evidence for this duty day."
           />
         ) : (
-          <div className="record-timeline">
+          <View style={styles.timeline}>
             <TimelineEntry
               label="Time in"
               evidence={record.timeIn}
@@ -162,63 +213,39 @@ export default function RecordDetailsPage() {
               evidence={record.timeOut}
               emptyText="No time out evidence was submitted for this duty day."
             />
-          </div>
+          </View>
         )}
       </Card>
 
       <Card>
-        <h2 className="section__title" style={{ marginBottom: 5 }}>
+        <AppText style={[styles.cardTitle, { color: tokens.ink, marginBottom: 5 }]}>
           Duty details
-        </h2>
-        <div className="detail-list">
-          <div className="detail-row">
-            <span className="detail-row__icon" aria-hidden="true">
-              <Users size={16} />
-            </span>
-            <div className="detail-row__text">
-              <span className="detail-row__label">RLE group</span>
-              <span className="detail-row__value">{record.duty?.group || 'RLE group'}</span>
-            </div>
-          </div>
-          <div className="detail-row">
-            <span className="detail-row__icon" aria-hidden="true">
-              <Stethoscope size={16} />
-            </span>
-            <div className="detail-row__text">
-              <span className="detail-row__label">Clinical area</span>
-              <span className="detail-row__value">{record.duty?.clinicalArea || '—'}</span>
-            </div>
-          </div>
-          <div className="detail-row">
-            <span className="detail-row__icon" aria-hidden="true">
-              <MapPin size={16} />
-            </span>
-            <div className="detail-row__text">
-              <span className="detail-row__label">Assigned facility</span>
-              <span className="detail-row__value">{record.duty?.facility || '—'}</span>
-            </div>
-          </div>
-          <div className="detail-row">
-            <span className="detail-row__icon" aria-hidden="true">
-              <Clock3 size={16} />
-            </span>
-            <div className="detail-row__text">
-              <span className="detail-row__label">Duty hours</span>
-              <span className="detail-row__value">{record.duty?.shift || '—'}</span>
-            </div>
-          </div>
-        </div>
+        </AppText>
+        <View>
+          <DetailRow icon={Users} label="RLE group" value={record.duty?.group || 'RLE group'} />
+          <DetailRow
+            icon={Stethoscope}
+            label="Clinical area"
+            value={record.duty?.clinicalArea || '—'}
+          />
+          <DetailRow
+            icon={MapPin}
+            label="Assigned facility"
+            value={record.duty?.facility || '—'}
+          />
+          <DetailRow icon={Clock3} label="Duty hours" value={record.duty?.shift || '—'} />
+        </View>
       </Card>
 
-      {record.note && <InlineNotice tone="warning">{record.note}</InlineNotice>}
+      {record.note ? <InlineNotice tone="warning">{record.note}</InlineNotice> : null}
 
-      {isOpenSession && todayRecord?.timeIn && (
+      {isOpenSession && todayRecord?.timeIn ? (
         <>
           <Button
             block
             icon={ClipboardList}
             disabled={isWaitingForTimeOut}
-            onClick={() => navigate('/attendance/time-out/capture')}
+            onPress={() => navigation.navigate('Capture', { type: 'time-out' })}
           >
             {isWaitingForTimeOut
               ? timeOutAccess.hasSchedule
@@ -226,13 +253,145 @@ export default function RecordDetailsPage() {
                 : 'Waiting for time out schedule'
               : 'Continue to time out'}
           </Button>
-          <p className="submit-bar__hint">
+          <AppText style={[styles.submitHint, { color: tokens.muted }]}>
             {isWaitingForTimeOut
               ? 'Time Out is locked until your scheduled duty end time in Philippine Standard Time.'
               : 'Your scheduled Time Out is now available.'}
-          </p>
+          </AppText>
         </>
-      )}
-    </div>
+      ) : null}
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  hero: {
+    padding: 16,
+    borderWidth: 1,
+    borderRadius: 22,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  heroDateRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  heroDay: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 46,
+    height: 46,
+    borderRadius: 13,
+  },
+  heroDayText: {
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+  },
+  heroCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  heroTitle: {
+    fontSize: 13.5,
+    fontWeight: '750',
+    letterSpacing: -0.25,
+    lineHeight: 18,
+  },
+  heroSub: {
+    fontSize: 10.5,
+    lineHeight: 15.2,
+  },
+  summary: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  summaryItem: {
+    flex: 1,
+    gap: 1,
+  },
+  summaryLabel: {
+    fontSize: 8.7,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  summaryValue: {
+    fontSize: 11.7,
+    fontWeight: '750',
+  },
+  cardTitle: {
+    marginBottom: 12,
+    fontSize: 14.7,
+    fontWeight: '750',
+    letterSpacing: -0.3,
+  },
+  timeline: {
+    gap: 0,
+  },
+  timelineItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+    paddingVertical: 9,
+  },
+  timelineDot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 19,
+    height: 19,
+    marginTop: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  timelineBody: {
+    flex: 1,
+    gap: 1,
+  },
+  timelineTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  timelineTitle: {
+    fontSize: 12.2,
+    fontWeight: '750',
+  },
+  timelineTime: {
+    fontSize: 10.5,
+    fontVariant: ['tabular-nums'],
+  },
+  timelineMeta: {
+    fontSize: 10.5,
+    lineHeight: 15.2,
+  },
+  timelineFoot: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 3,
+  },
+  timelineMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  timelineMetaText: {
+    fontSize: 9.3,
+  },
+  submitHint: {
+    fontSize: 10.2,
+    lineHeight: 15.5,
+    textAlign: 'center',
+  },
+})

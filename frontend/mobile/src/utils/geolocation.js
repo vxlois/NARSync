@@ -1,18 +1,15 @@
+import * as Location from 'expo-location'
 import { isValidCoords } from './geo'
 
-export const GEOLOCATION_OPTIONS = {
-  enableHighAccuracy: true,
-  timeout: 15000,
-  maximumAge: 0,
-}
+const DEFAULT_TIMEOUT_MS = 15000
 
 const ERROR_MESSAGES = {
   denied:
-    'Location permission was denied. Allow location access for this site in your browser settings, then try again.',
+    'Location permission was denied. Allow location access for NARSync in your device settings, then try again.',
   unavailable:
     'Your current location could not be determined. Move to an open area and try again.',
   timeout: 'Getting your location took too long. Please try again.',
-  unsupported: 'Location services are not supported by this browser.',
+  unsupported: 'Location services are not available on this device.',
   invalid: 'The location reading was invalid. Please try again.',
 }
 
@@ -22,52 +19,53 @@ function locationError(code, message) {
   return error
 }
 
-function normalizePositionError(error) {
-  switch (error?.code) {
-    case 1:
-      return locationError('denied')
-    case 2:
-      return locationError('unavailable')
-    case 3:
-      return locationError('timeout')
-    default:
-      return locationError('unavailable')
-  }
-}
-
 /**
- * Promise wrapper around `navigator.geolocation.getCurrentPosition` that
- * requests a fresh, high-accuracy device reading and normalizes failures into
- * `denied`, `unavailable`, `timeout`, `unsupported`, or `invalid` codes.
+ * Promise wrapper around expo-location that requests a fresh, high-accuracy
+ * device reading and normalizes failures into `denied`, `unavailable`,
+ * `timeout`, `unsupported`, or `invalid` codes.
  */
-export function getCurrentPosition(options = {}) {
-  if (!navigator.geolocation) {
-    return Promise.reject(locationError('unsupported'))
+export async function getCurrentPosition(options = {}) {
+  const { timeout = DEFAULT_TIMEOUT_MS } = options
+  let permission
+  try {
+    permission = await Location.requestForegroundPermissionsAsync()
+  } catch {
+    throw locationError('unsupported')
   }
 
-  return new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const coords = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        }
-        if (!isValidCoords(coords)) {
-          reject(locationError('invalid'))
-          return
-        }
-        resolve({
-          coords,
-          accuracy: Number.isFinite(position.coords.accuracy)
-            ? position.coords.accuracy
-            : null,
-          timestamp: position.timestamp,
-        })
-      },
-      (error) => reject(normalizePositionError(error)),
-      { ...GEOLOCATION_OPTIONS, ...options },
-    )
-  })
+  if (!permission?.granted) throw locationError('denied')
+
+  let timeoutId
+  try {
+    const reading = await Promise.race([
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+        mayShowUserSettingsDialog: true,
+      }),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(locationError('timeout')), timeout)
+      }),
+    ])
+
+    const coords = {
+      lat: reading.coords.latitude,
+      lng: reading.coords.longitude,
+    }
+    if (!isValidCoords(coords)) throw locationError('invalid')
+
+    return {
+      coords,
+      accuracy: Number.isFinite(reading.coords.accuracy)
+        ? reading.coords.accuracy
+        : null,
+      timestamp: reading.timestamp,
+    }
+  } catch (error) {
+    if (error?.code) throw error
+    throw locationError('unavailable')
+  } finally {
+    clearTimeout(timeoutId)
+  }
 }
 
 export function locationErrorMessage(error) {

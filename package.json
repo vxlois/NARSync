@@ -10,15 +10,17 @@
     "backend"
   ],
   "scripts": {
-    "dev:mobile": "npm run dev --workspace @narsync/mobile",
+    "dev:mobile": "npm run start --workspace @narsync/mobile",
+    "android:mobile": "npm run android --workspace @narsync/mobile",
     "dev:web": "npm run dev --workspace @narsync/web",
     "dev:backend": "npm run dev --workspace @narsync/backend",
     "start:backend": "npm run start --workspace @narsync/backend",
-    "build": "npm run build --workspace @narsync/mobile && npm run build --workspace @narsync/web",
-    "build:mobile": "npm run build --workspace @narsync/mobile",
+    "build": "npm run build:mobile && npm run build:web",
+    "build:mobile": "npm run export --workspace @narsync/mobile",
     "build:web": "npm run build --workspace @narsync/web",
-    "preview:mobile": "npm run preview --workspace @narsync/mobile",
-    "preview:web": "npm run preview --workspace @narsync/web",
     "lint": "npm run lint --workspaces --if-present"
+  },
+  "dependencies": {
+    "react-native-web": "^0.21.4"
   }
 }

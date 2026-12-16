@@ -1,4 +1,4 @@
-import { dateKey, philippinesDateKey } from '../utils/format'
+﻿import { dateKey, philippinesDateKey } from '../utils/format'
 
 /** Student account used by the local sample data layer. */
 export const SAMPLE_CREDENTIALS = {
@@ -6,14 +6,13 @@ export const SAMPLE_CREDENTIALS = {
   password: 'narsync',
 }
 
-export const DUTY_START_MINUTES = 7 * 60 // 7:00 AM
 export const LATE_AFTER_MINUTES = 7 * 60 + 15 // 15-minute grace period
 
-export const JBDAPH_NAME =
+const JBDAPH_NAME =
   'Josefina Belmonte Duran Albay Provincial Hospital (JBDAPH)'
-export const ZIGA_HOSPITAL_NAME = 'Dr. Lorenzo P. Ziga Memorial District Hospital'
+const ZIGA_HOSPITAL_NAME = 'Dr. Lorenzo P. Ziga Memorial District Hospital'
 
-export const defaultLocation = {
+const defaultLocation = {
   name: JBDAPH_NAME,
   address: 'Barangay Tuburan, Ligao City, Albay',
   coords: { lat: 13.2404, lng: 123.5355 },
@@ -25,7 +24,7 @@ export const defaultLocation = {
  * clinical locations configured by the RLE coordinator in the admin dashboard
  * so student geofence checks use the same source of truth.
  */
-export const FACILITY_LOCATIONS = {
+const FACILITY_LOCATIONS = {
   [JBDAPH_NAME]: {
     coords: { lat: 13.2404, lng: 123.5355 },
     radius: 120,
@@ -79,11 +78,8 @@ const GROUP_MEMBERS = {
   ],
 }
 
-/**
- * The student's three assigned RLE groups. Each group has its own duty schedule
- * and attendance session so the attendance hub can switch between them safely.
- */
-export const RLE_GROUPS = [
+/** The student's three assigned RLE groups and their duty schedules. */
+const RLE_GROUPS = [
   {
     id: 'rle-01',
     name: 'RLE Group 1',
@@ -93,7 +89,6 @@ export const RLE_GROUPS = [
     clinicalArea: 'Medical-Surgical Nursing',
     coordinator: 'Mr. Bryan Bejer, MAN',
     preceptor: 'Mr. Jerome C. Salazar, RN',
-    preceptorRole: 'Clinical Instructor',
     session: {
       date: dutyDate,
       shift: '6:00 AM – 2:00 PM',
@@ -113,7 +108,6 @@ export const RLE_GROUPS = [
     clinicalArea: 'Maternal and Child Nursing',
     coordinator: 'Mr. Bryan Bejer, MAN',
     preceptor: 'Ms. Charlene D. Aquino, RN',
-    preceptorRole: 'Clinical Instructor',
     session: {
       date: dutyDate,
       shift: '7:00 AM – 3:00 PM',
@@ -133,7 +127,6 @@ export const RLE_GROUPS = [
     clinicalArea: 'Fundamentals of Nursing',
     coordinator: 'Mr. Bryan Bejer, MAN',
     preceptor: 'Mr. Dennis R. Baldemor, RN',
-    preceptorRole: 'Clinical Instructor',
     session: {
       date: dutyDate,
       shift: 'To be announced',
@@ -146,14 +139,7 @@ export const RLE_GROUPS = [
   },
 ]
 
-export const STUDENT_GROUP_IDS = RLE_GROUPS.map((group) => group.id)
-export const STUDENT_GROUP_ID = STUDENT_GROUP_IDS[0]
-
-const assignedGroups = RLE_GROUPS.filter((group) =>
-  STUDENT_GROUP_IDS.includes(group.id),
-)
-const assignedGroup =
-  assignedGroups.find((group) => group.id === STUDENT_GROUP_ID) ?? assignedGroups[0]
+const assignedGroup = RLE_GROUPS[0]
 
 export const sampleStudent = {
   id: SAMPLE_CREDENTIALS.studentId,
@@ -164,7 +150,7 @@ export const sampleStudent = {
   yearLevel: 'Level 4',
   block: 'Block B',
   section: 'BSN 4 – Block B',
-  groups: assignedGroups.map((group) => ({
+  groups: RLE_GROUPS.map((group) => ({
     id: group.id,
     name: group.name,
     code: group.code,
@@ -190,12 +176,7 @@ export const sampleStudent = {
     clinicalArea: assignedGroup.clinicalArea,
     coordinator: assignedGroup.coordinator,
     preceptor: assignedGroup.preceptor,
-    preceptorRole: assignedGroup.preceptorRole,
   },
-}
-
-export function getAssignedGroup(groupId) {
-  return sampleStudent.groups.find((group) => group.id === groupId) ?? null
 }
 
 export function getLocationShortName(name) {
@@ -219,23 +200,15 @@ export function getGroupLocation(group) {
   }
 }
 
-export const FACE_VIEWS = [
-  {
-    id: 'front',
-    label: 'Front',
-    instruction:
-      'Face the camera directly with a neutral expression and your whole face visible.',
-    hint: 'Center your face inside the guide and keep your eyes on the camera.',
-  },
-]
+export const FACE_VIEWS = [{ id: 'front' }]
+
+export const FACE_VIEW_KEYS = FACE_VIEWS.map((view) => view.id)
 
 export const defaultSettings = {
   reminders: true,
   locationReminder: true,
   haptics: true,
 }
-
-export const FACE_VIEW_KEYS = FACE_VIEWS.map((view) => view.id)
 
 function localDate(daysAgo = 0) {
   const date = new Date()
@@ -307,7 +280,7 @@ function completedGroupRecord(group, daysAgo) {
 
 /** Initial attendance history for the sample student. */
 export function buildInitialRecords() {
-  const completedGroup = assignedGroups.find((group) => group.id === 'rle-02')
+  const completedGroup = RLE_GROUPS.find((group) => group.id === 'rle-02')
   const records = [
     historyRecord({ daysAgo: 1, timeIn: [6, 48], timeOut: [15, 6] }),
     historyRecord({ daysAgo: 2, timeIn: [7, 32], timeOut: [15, 12] }),

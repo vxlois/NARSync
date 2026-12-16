@@ -1,12 +1,20 @@
-import { useEffect, useState } from 'react'
-import { CalendarDays, Check, ChevronRight, Clock3, LogIn, LogOut, MapPin, ScanFace } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useApp } from '../contexts/AppContext'
+import { useNavigation } from '@react-navigation/native'
 import {
-  getTimeInAccess,
-  getTimeOutAccess,
-} from '../utils/attendance'
-import { formatTime, parseDateKey, philippinesDateKey } from '../utils/format'
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Clock3,
+  LogIn,
+  LogOut,
+  ScanFace,
+} from 'lucide-react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { useApp } from '../contexts/AppContext'
+import { useTheme } from '../contexts/ThemeContext'
+import { getTimeInAccess, getTimeOutAccess } from '../utils/attendance'
+import { formatShortDate, formatTime, philippinesDateKey } from '../utils/format'
+import AppText from './ui/AppText'
 import Badge from './ui/Badge'
 import Button from './ui/Button'
 
@@ -17,14 +25,7 @@ const STATUS_META = {
 }
 
 function formatDutyDate(dateKey) {
-  const date = parseDateKey(dateKey)
-  const label = new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  })
-    .format(date)
-    .replace(',', '')
+  const label = formatShortDate(dateKey)
   return dateKey === philippinesDateKey() ? `Today, ${label}` : label
 }
 
@@ -35,8 +36,9 @@ function formatDutyDuration(timeIn, timeOut) {
   return `${hours} h ${minutes} min on duty`
 }
 
-export default function DutyCard({ link = true, className = '', compact = false }) {
-  const navigate = useNavigate()
+export default function DutyCard() {
+  const navigation = useNavigation()
+  const { tokens } = useTheme()
   const { student, todayRecord, faceCompleted } = useApp()
   const { duty, group } = student
   const scheduleGroup =
@@ -60,8 +62,8 @@ export default function DutyCard({ link = true, className = '', compact = false 
 
   useEffect(() => {
     if (!waitingForTimeIn && !waitingForTimeOut) return undefined
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
   }, [waitingForTimeIn, waitingForTimeOut])
 
   const actionHint = (() => {
@@ -76,9 +78,7 @@ export default function DutyCard({ link = true, className = '', compact = false 
           : 'Waiting for your duty end time'
     }
     if (!timeInAccess.hasSchedule) return 'Schedule not published yet'
-    return timeInAccess.isOpen
-      ? 'Available now'
-      : `Opens at ${timeInAccess.label}`
+    return timeInAccess.isOpen ? 'Available now' : `Opens at ${timeInAccess.label}`
   })()
 
   const actionLabel = needsFaceRegistration
@@ -87,11 +87,7 @@ export default function DutyCard({ link = true, className = '', compact = false 
       ? 'Time out'
       : 'Time in'
 
-  const actionIcon = needsFaceRegistration
-    ? ScanFace
-    : status === 'onDuty'
-      ? LogOut
-      : LogIn
+  const actionIcon = needsFaceRegistration ? ScanFace : status === 'onDuty' ? LogOut : LogIn
 
   const subtitle = (() => {
     if (status === 'completed') {
@@ -102,86 +98,202 @@ export default function DutyCard({ link = true, className = '', compact = false 
   })()
 
   const handleAttendanceAction = () => {
-    // Facial registration happens once during onboarding. Every Time In or
-    // Time Out after that opens the camera for facial verification instead.
     if (needsFaceRegistration) {
-      navigate('/face-registration')
+      navigation.navigate('FaceRegistration')
       return
     }
 
     const type = status === 'onDuty' ? 'time-out' : 'time-in'
-    navigate(`/attendance/${type}/capture?group=${encodeURIComponent(group.id)}`)
+    navigation.navigate('Capture', { type, groupId: group.id })
   }
 
   return (
-    <section
-      className={`duty-card ${compact ? 'duty-card--compact' : ''} ${className}`.trim()}
-      aria-label="Today's assigned duty"
+    <View
+      accessibilityLabel="Today's assigned duty"
+      style={[styles.card, { backgroundColor: tokens.violet900 }]}
     >
-      <div className="duty-card__top">
-        <div>
-          {compact ? (
-            <Badge tone={statusMeta.tone} dot className="duty-card__status">
-              {statusMeta.label}
-            </Badge>
-          ) : (
-            <p className="duty-card__eyebrow">Today&apos;s assigned duty</p>
-          )}
-          {!compact && <p className="duty-card__area">{duty.clinicalArea}</p>}
-        </div>
-        <Badge tone="light" className="duty-card__badge">
-          {group.name}
-        </Badge>
-      </div>
+      <View pointerEvents="none" style={styles.decor} />
 
-      <div className="duty-card__main">
-        <h2>{duty.facility}</h2>
-        {!compact && (
-          <p className="duty-card__address">
-            <MapPin size={14} aria-hidden="true" />
-            {duty.address}
-          </p>
-        )}
-      </div>
+      <View style={styles.top}>
+        <View style={styles.topCopy}>
+          <Badge tone={statusMeta.tone} dot>
+            {statusMeta.label}
+          </Badge>
+        </View>
+        <Badge tone="light">{group.name}</Badge>
+      </View>
 
-      <div className="duty-card__meta">
-        <span>
-          <CalendarDays size={15} aria-hidden="true" />
-          {formatDutyDate(duty.date)}
-        </span>
-        <span>
-          <Clock3 size={15} aria-hidden="true" />
-          {duty.shift}
-        </span>
-      </div>
+      <View>
+        <AppText style={styles.facility}>{duty.facility}</AppText>
+      </View>
 
-      {subtitle && <p className="duty-card__subtitle">{subtitle}</p>}
+      <View style={styles.meta}>
+        <View style={styles.metaItem}>
+          <CalendarDays size={15} color="rgba(255,255,255,0.62)" />
+          <AppText style={styles.metaText}>{formatDutyDate(duty.date)}</AppText>
+        </View>
+        <View style={styles.metaItem}>
+          <Clock3 size={15} color="rgba(255,255,255,0.62)" />
+          <AppText style={styles.metaText}>{duty.shift}</AppText>
+        </View>
+      </View>
+
+      {subtitle ? <AppText style={styles.subtitle}>{subtitle}</AppText> : null}
 
       {status === 'completed' ? (
-        <p className="duty-card__recorded">
-          <Check size={17} aria-hidden="true" />
-          Attendance recorded. See you next duty.
-        </p>
+        <View style={styles.recorded}>
+          <Check size={17} color={tokens.white} />
+          <AppText style={styles.recordedText}>
+            Attendance recorded. See you next duty.
+          </AppText>
+        </View>
       ) : (
-        <div className="duty-card__action">
+        <View style={styles.action}>
           <Button
             block
-            className="duty-card__action-button"
             icon={actionIcon}
-            onClick={handleAttendanceAction}
+            onPress={handleAttendanceAction}
+            textColor={tokens.violet900}
+            iconColor={tokens.violet900}
+            style={styles.actionButton}
           >
             {actionLabel}
           </Button>
-          <p className="duty-card__hint">{actionHint}</p>
-        </div>
+          <AppText style={styles.hint}>{actionHint}</AppText>
+        </View>
       )}
 
-      {link && (
-        <Link className="duty-card__link" to="/duty">
-          View duty details
-          <ChevronRight size={16} aria-hidden="true" />
-        </Link>
-      )}
-    </section>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => navigation.navigate('DutyDetails')}
+        style={({ pressed }) => [
+          styles.link,
+          pressed && { opacity: 0.8 },
+        ]}
+      >
+        <AppText style={styles.linkText}>View duty details</AppText>
+        <ChevronRight size={16} color={tokens.white} />
+      </Pressable>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  card: {
+    gap: 10,
+    overflow: 'hidden',
+    padding: 15,
+    borderRadius: 22,
+    shadowColor: '#30205C',
+    shadowOpacity: 0.45,
+    shadowRadius: 40,
+    shadowOffset: { width: 0, height: 22 },
+    elevation: 6,
+  },
+  decor: {
+    position: 'absolute',
+    top: -70,
+    right: -60,
+    width: 170,
+    height: 170,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 85,
+  },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  topCopy: {
+    flex: 1,
+  },
+  facility: {
+    color: '#FFFFFF',
+    fontSize: 15.6,
+    fontWeight: '750',
+    letterSpacing: -0.5,
+    lineHeight: 22,
+  },
+  meta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    columnGap: 14,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.12)',
+  },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaText: {
+    color: 'rgba(255,255,255,0.84)',
+    fontSize: 10.8,
+    fontWeight: '600',
+  },
+  subtitle: {
+    marginTop: -5,
+    color: 'rgba(255,255,255,0.84)',
+    fontSize: 10.8,
+    fontWeight: '600',
+  },
+  action: {
+    gap: 7,
+  },
+  actionButton: {
+    minHeight: 52,
+    borderRadius: 15,
+    backgroundColor: '#FFFFFF',
+    borderColor: 'transparent',
+    shadowColor: '#000000',
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 4,
+  },
+  hint: {
+    color: 'rgba(255,255,255,0.84)',
+    fontSize: 10.5,
+    fontWeight: '600',
+    lineHeight: 14.7,
+    textAlign: 'center',
+  },
+  recorded: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  recordedText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '650',
+    lineHeight: 17.4,
+  },
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: -4,
+    marginTop: -1,
+    marginBottom: -4,
+    paddingTop: 10,
+    paddingBottom: 5,
+    paddingHorizontal: 4,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.14)',
+  },
+  linkText: {
+    color: '#FFFFFF',
+    fontSize: 10.1,
+    fontWeight: '700',
+  },
+})

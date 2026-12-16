@@ -23,6 +23,8 @@ const WEEKDAYS = [
   'Saturday',
 ]
 
+const PHILIPPINES_UTC_OFFSET_MINUTES = 8 * 60
+
 function pad(value) {
   return String(value).padStart(2, '0')
 }
@@ -32,51 +34,68 @@ export function dateKey(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+function philippinesParts(date = new Date()) {
+  const shifted = new Date(date.getTime() + PHILIPPINES_UTC_OFFSET_MINUTES * 60 * 1000)
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    hours: shifted.getUTCHours(),
+    minutes: shifted.getUTCMinutes(),
+    seconds: shifted.getUTCSeconds(),
+    weekday: shifted.getUTCDay(),
+  }
+}
+
 /**
  * Calendar date key in Philippine Standard Time (UTC+8). Attendance windows
  * use this so the day always follows the schedule's time zone.
  */
 export function philippinesDateKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date)
-  const values = Object.fromEntries(
-    parts.filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]),
-  )
-  return `${values.year}-${values.month}-${values.day}`
+  const parts = philippinesParts(date)
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`
 }
 
 /** Parse a local YYYY-MM-DD key without UTC drift. */
 export function parseDateKey(key) {
-  const [year, month, day] = key.split('-').map(Number)
+  const [year, month, day] = String(key).split('-').map(Number)
   return new Date(year, month - 1, day)
 }
 
+function toDate(input) {
+  if (typeof input === 'string' && input.length === 10) return parseDateKey(input)
+  return input instanceof Date ? input : new Date(input)
+}
+
 export function formatDateLong(input) {
-  const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
+  const date = toDate(input)
   return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
 }
 
-export function formatDateNoWeekday(input) {
-  const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
-  return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
-}
-
 export function formatDateMedium(input) {
-  const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
+  const date = toDate(input)
   return `${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${date.getFullYear()}`
 }
 
 export function formatDateMediumWeekday(input) {
-  const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
+  const date = toDate(input)
   return `${WEEKDAYS[date.getDay()].slice(0, 3)}, ${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${date.getFullYear()}`
 }
 
+/** Short weekday date such as "Mon, Jan 1". */
+export function formatShortDate(input) {
+  const date = toDate(input)
+  return `${WEEKDAYS[date.getDay()].slice(0, 3)}, ${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}`
+}
+
+/** Month and day such as "Jan 1". */
+export function formatMonthDay(input) {
+  const date = toDate(input)
+  return `${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}`
+}
+
 export function formatDayParts(input) {
-  const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
+  const date = toDate(input)
   return {
     day: pad(date.getDate()),
     month: MONTHS[date.getMonth()].slice(0, 3).toUpperCase(),
@@ -84,19 +103,20 @@ export function formatDayParts(input) {
   }
 }
 
+export function formatMonthLabel(monthKey) {
+  const [year, month] = String(monthKey).split('-').map(Number)
+  return `${MONTHS[month - 1].slice(0, 3)} ${year}`
+}
+
 export function formatTime(iso) {
   if (!iso) return '—'
   const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
   let hours = date.getHours()
   const minutes = pad(date.getMinutes())
   const suffix = hours >= 12 ? 'PM' : 'AM'
   hours = hours % 12 || 12
   return `${hours}:${minutes} ${suffix}`
-}
-
-export function formatTimestamp(iso) {
-  if (!iso) return '—'
-  return `${formatDateMedium(iso)} · ${formatTime(iso)}`
 }
 
 /** Elapsed duration as HH:MM:SS for live timers. */
@@ -108,14 +128,15 @@ export function formatTimer(milliseconds) {
   return [hours, minutes, seconds].map((value) => pad(value)).join(':')
 }
 
-export function formatClock(iso) {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-  })
+/** Format any timestamp in Philippine Standard Time, independent of device zone. */
+export function formatPhilippinesTime(input) {
+  if (!input) return '—'
+  const date = input instanceof Date ? input : new Date(input)
+  if (Number.isNaN(date.getTime())) return '—'
+  const parts = philippinesParts(date)
+  const hours = parts.hours % 12 || 12
+  const suffix = parts.hours >= 12 ? 'PM' : 'AM'
+  return `${hours}:${pad(parts.minutes)} ${suffix}`
 }
 
 export function greeting(date = new Date()) {
@@ -133,8 +154,4 @@ export function minutesSinceMidnight(iso) {
 export function formatCoords(coords) {
   if (!coords) return 'Coordinates unavailable'
   return `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-}
-
-export function pluralize(count, singular, plural = `${singular}s`) {
-  return `${count} ${count === 1 ? singular : plural}`
 }

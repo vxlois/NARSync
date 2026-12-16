@@ -1,11 +1,19 @@
-import { Check, ChevronRight, ScanFace } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigation } from '@react-navigation/native'
+import { Check, ChevronRight, ScanFace } from 'lucide-react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import AttendanceActions from '../components/AttendanceActions'
 import RecordCard from '../components/RecordCard'
+import AppText from '../components/ui/AppText'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
+import Screen from '../components/ui/Screen'
 import { useApp } from '../contexts/AppContext'
-import { getAttendanceSnapshot, getTimeInAccess, TIME_IN_EARLY_MINUTES } from '../utils/attendance'
+import { useTheme } from '../contexts/ThemeContext'
+import {
+  getAttendanceSnapshot,
+  getTimeInAccess,
+  TIME_IN_EARLY_MINUTES,
+} from '../utils/attendance'
 
 const STEPS = [
   { id: 1, title: 'Register face' },
@@ -14,27 +22,51 @@ const STEPS = [
 ]
 
 function StepMarker({ step, state }) {
-  if (state === 'is-done') {
-    return (
-      <span className={`attendance-step__marker ${state}`} aria-hidden="true">
-        <Check size={11} strokeWidth={3} />
-      </span>
-    )
-  }
-
+  const { tokens } = useTheme()
+  const done = state === 'is-done'
   return (
-    <span className={`attendance-step__marker ${state}`.trim()} aria-hidden="true">
-      {step}
-    </span>
+    <View
+      style={[
+        styles.marker,
+        {
+          backgroundColor: done
+            ? tokens.violet900
+            : state === 'is-current'
+              ? tokens.violet050
+              : tokens.surfaceMuted,
+          borderColor: done
+            ? tokens.violet900
+            : state === 'is-current'
+              ? tokens.violet200
+              : tokens.border,
+        },
+      ]}
+    >
+      {done ? (
+        <Check size={11} strokeWidth={3} color="#FFFFFF" />
+      ) : (
+        <AppText
+          style={[
+            styles.markerText,
+            {
+              color:
+                state === 'is-current' ? tokens.violet700 : tokens.mutedSoft,
+            },
+          ]}
+        >
+          {step}
+        </AppText>
+      )}
+    </View>
   )
 }
 
 export default function AttendanceHubPage() {
-  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const { tokens } = useTheme()
   const { student, records, faceCompleted, getTodayRecord } = useApp()
   const assignedGroup =
-    student.groups.find((group) => group.id === student.group.id) ??
-    student.groups[0]
+    student.groups.find((group) => group.id === student.group.id) ?? student.groups[0]
   const sessionRecord = getTodayRecord(assignedGroup.id)
   const groupRecords = records.filter(
     (record) => (record.groupId || student.group.id) === assignedGroup.id,
@@ -42,11 +74,6 @@ export default function AttendanceHubPage() {
 
   const hasValidSchedule = Boolean(assignedGroup.session.valid)
   const canSubmit = hasValidSchedule && faceCompleted
-  const lockReason = !hasValidSchedule
-    ? 'Time In and Time Out will unlock once your schedule is published.'
-    : !faceCompleted
-      ? 'Complete facial registration to unlock attendance.'
-      : ''
 
   const timeInAccess = getTimeInAccess(assignedGroup)
   const hasTimedIn = Boolean(sessionRecord?.timeIn)
@@ -74,77 +101,206 @@ export default function AttendanceHubPage() {
   }
 
   return (
-    <div className="screen attendance-screen">
-      <header className="attendance-header">
-        <div className="attendance-header__copy">
-          <h1>Attendance</h1>
-        </div>
+    <Screen>
+      <View style={styles.header}>
+        <AppText style={[styles.headerTitle, { color: tokens.ink }]}>Attendance</AppText>
         <Badge tone={status.tone} dot>
           {status.label}
         </Badge>
-      </header>
+      </View>
 
-      {!faceCompleted && (
-        <section className="attendance-register" aria-labelledby="attendance-register-title">
-          <span className="attendance-register__icon" aria-hidden="true">
-            <ScanFace size={22} strokeWidth={1.8} />
-          </span>
-          <div className="attendance-register__copy">
-            <h2 id="attendance-register-title">Register your face to start</h2>
-            <p>Complete registration to unlock Time In and Time Out.</p>
-          </div>
-          <Button block onClick={() => navigate('/face-registration')}>
+      {!faceCompleted ? (
+        <View style={[styles.register, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+          <View style={[styles.registerIcon, { backgroundColor: tokens.violet050 }]}>
+            <ScanFace size={22} strokeWidth={1.8} color={tokens.violet700} />
+          </View>
+          <View style={styles.registerCopy}>
+            <AppText style={[styles.registerTitle, { color: tokens.ink }]}>
+              Register your face to start
+            </AppText>
+            <AppText style={[styles.registerText, { color: tokens.muted }]}>
+              Complete registration to unlock Time In and Time Out.
+            </AppText>
+          </View>
+          <Button block onPress={() => navigation.navigate('FaceRegistration')}>
             Register face
           </Button>
-        </section>
-      )}
+        </View>
+      ) : null}
 
-      <section className="attendance-steps" aria-label="Attendance steps">
+      <View
+        accessibilityLabel="Attendance steps"
+        style={[styles.steps, { backgroundColor: tokens.surface, borderColor: tokens.border }]}
+      >
         {STEPS.map((step, index) => {
           const state = stepState[step.id]
+          const current = state === 'is-current'
           return (
-            <div
-              className={`attendance-step ${state}`.trim()}
-              key={step.id}
-              aria-current={state === 'is-current' ? 'step' : undefined}
-            >
+            <View key={step.id} style={styles.step}>
+              {index < STEPS.length - 1 ? (
+                <View style={[styles.connector, { backgroundColor: tokens.border }]} />
+              ) : null}
               <StepMarker step={index + 1} state={state} />
-              <div className="attendance-step__copy">
-                <h2>{step.title}</h2>
-                <p>{stepMeta[step.id]}</p>
-              </div>
-            </div>
+              <View style={styles.stepCopy}>
+                <AppText style={[styles.stepTitle, { color: tokens.ink }]}>
+                  {step.title}
+                </AppText>
+                <AppText
+                  style={[
+                    styles.stepText,
+                    { color: current ? tokens.violet700 : tokens.muted },
+                  ]}
+                >
+                  {stepMeta[step.id]}
+                </AppText>
+              </View>
+            </View>
           )
         })}
-      </section>
+      </View>
 
       <AttendanceActions
         record={sessionRecord}
         group={assignedGroup}
-        groupId={assignedGroup.id}
         canSubmit={canSubmit}
-        lockReason={lockReason}
-        variant="dock"
       />
 
-      {groupRecords.length > 0 && (
-        <section className="section" aria-labelledby="recent-attendance-title">
-          <div className="section__head">
-            <h2 className="section__title" id="recent-attendance-title">
+      {groupRecords.length > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <AppText style={[styles.sectionTitle, { color: tokens.ink }]}>
               Recent attendance
-            </h2>
-            <Link className="section__link" to="/history">
-              View all
-              <ChevronRight size={14} aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="record-list record-list--grouped">
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('History')}
+              style={styles.sectionLink}
+            >
+              <AppText style={[styles.sectionLinkText, { color: tokens.violet700 }]}>
+                View all
+              </AppText>
+              <ChevronRight size={14} color={tokens.violet700} />
+            </Pressable>
+          </View>
+          <View style={styles.records}>
             {groupRecords.slice(0, 3).map((record) => (
-              <RecordCard key={record.id} record={record} variant="history" />
+              <RecordCard key={record.id} record={record} />
             ))}
-          </div>
-        </section>
-      )}
-    </div>
+          </View>
+        </View>
+      ) : null}
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerTitle: {
+    fontSize: 21.3,
+    fontWeight: '750',
+    letterSpacing: -0.85,
+  },
+  register: {
+    alignItems: 'flex-start',
+    gap: 11,
+    padding: 16,
+    borderWidth: 1,
+    borderRadius: 20,
+  },
+  registerIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+  },
+  registerCopy: {
+    gap: 3,
+  },
+  registerTitle: {
+    fontSize: 14,
+    fontWeight: '750',
+    letterSpacing: -0.25,
+  },
+  registerText: {
+    fontSize: 11.4,
+    lineHeight: 17.1,
+  },
+  steps: {
+    paddingVertical: 6,
+    paddingHorizontal: 15,
+    borderWidth: 1,
+    borderRadius: 20,
+  },
+  step: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+    paddingVertical: 12,
+  },
+  connector: {
+    position: 'absolute',
+    left: 11,
+    top: 40,
+    bottom: -8,
+    width: 1,
+  },
+  marker: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 23,
+    height: 23,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  markerText: {
+    fontSize: 9.6,
+    fontWeight: '800',
+  },
+  stepCopy: {
+    flex: 1,
+    gap: 1,
+    paddingTop: 1,
+  },
+  stepTitle: {
+    fontSize: 12.6,
+    fontWeight: '750',
+    letterSpacing: -0.15,
+  },
+  stepText: {
+    fontSize: 10.5,
+    lineHeight: 15.2,
+  },
+  section: {
+    gap: 11,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionTitle: {
+    fontSize: 14.7,
+    fontWeight: '750',
+    letterSpacing: -0.3,
+  },
+  sectionLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  sectionLinkText: {
+    fontSize: 11.7,
+    fontWeight: '700',
+  },
+  records: {
+    gap: 9,
+  },
+})

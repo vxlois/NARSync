@@ -1,32 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CheckCircle2 } from 'lucide-react'
+import { useNavigation, useRoute } from '@react-navigation/native'
+import { CheckCircle2, Share2 } from 'lucide-react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
 import PageHeader from '../components/PageHeader'
+import AppText from '../components/ui/AppText'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
+import Screen from '../components/ui/Screen'
+import Sheet from '../components/ui/Sheet'
 import { useApp } from '../contexts/AppContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { useToast } from '../contexts/ToastContext'
 import { getLocationShortName } from '../services/sampleData'
 import { getTimeOutAccess } from '../utils/attendance'
 import { exportRecordCsv, exportRecordPdf } from '../utils/exportRecord'
-import {
-  formatDateMediumWeekday,
-  formatTime,
-  formatTimer,
-} from '../utils/format'
+import { formatDateMediumWeekday, formatTime, formatTimer } from '../utils/format'
 
 export default function SuccessPage() {
-  const { recordId } = useParams()
-  const [searchParams] = useSearchParams()
-  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const route = useRoute()
+  const { tokens } = useTheme()
   const { toast } = useToast()
+  const { recordId, type } = route.params || {}
   const { records, student } = useApp()
   const [now, setNow] = useState(() => Date.now())
   const [exportOpen, setExportOpen] = useState(false)
-  const exportRef = useRef(null)
+  const [exporting, setExporting] = useState(false)
 
   const record = records.find((item) => item.id === recordId)
-  const isTimeOut = searchParams.get('type') === 'time-out'
+  const isTimeOut = type === 'time-out'
   const evidence = isTimeOut ? record?.timeOut : record?.timeIn
   const group = record
     ? student.groups.find(
@@ -51,33 +53,17 @@ export default function SuccessPage() {
 
   useEffect(() => {
     if (!isOpenSession) return undefined
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
   }, [isOpenSession])
-
-  useEffect(() => {
-    if (!exportOpen) return undefined
-    const handlePointerDown = (event) => {
-      if (!exportRef.current?.contains(event.target)) setExportOpen(false)
-    }
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setExportOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [exportOpen])
 
   if (!record || !evidence) {
     return (
-      <div className="screen">
+      <Screen>
         <PageHeader
           title="Submission status"
           eyebrow="Attendance"
-          backTo="/attendance"
+          backTo="AttendanceHub"
           backLabel="Back to attendance"
         />
         <EmptyState
@@ -85,123 +71,229 @@ export default function SuccessPage() {
           title="Submission not found"
           description="This record is not available in the current session. It may have been reset."
           action={
-            <Button variant="secondary" onClick={() => navigate('/attendance')}>
+            <Button variant="secondary" onPress={() => navigation.navigate('AttendanceHub')}>
               Back to attendance
             </Button>
           }
         />
-      </div>
+      </Screen>
     )
   }
 
-  const handleExport = (format) => {
+  const handleExport = async (format) => {
     setExportOpen(false)
-    if (format === 'csv') {
-      exportRecordCsv(record, student)
-      toast('CSV export started.', 'success')
-      return
+    setExporting(true)
+    try {
+      if (format === 'csv') {
+        const result = await exportRecordCsv(record, student)
+        toast(
+          result.shared
+            ? 'CSV export opened in the share sheet.'
+            : 'Sharing is not available on this device.',
+          result.shared ? 'success' : 'warning',
+        )
+        return
+      }
+      const opened = await exportRecordPdf(record, student)
+      toast(
+        opened
+          ? 'Choose Save as PDF in the print dialog.'
+          : 'PDF export is not available on this device.',
+        opened ? 'success' : 'warning',
+      )
+    } catch (exportError) {
+      toast(exportError.message || 'The export could not be completed.', 'danger')
+    } finally {
+      setExporting(false)
     }
-    const opened = exportRecordPdf(record, student)
-    toast(
-      opened
-        ? 'Choose Save as PDF in the print dialog.'
-        : 'Allow pop-ups to export as PDF.',
-      opened ? 'success' : 'warning',
-    )
   }
 
   return (
-    <div className="success-screen">
-      <div className="success-hero">
-        <span className="success-mark" aria-hidden="true">
-          <CheckCircle2 size={38} strokeWidth={1.8} />
-        </span>
-        <h1>{isTimeOut ? "You're timed out" : "You're timed in"}</h1>
-        <p className="success-time">
+    <Screen contentContainerStyle={styles.content}>
+      <View style={styles.hero}>
+        <View style={[styles.mark, { backgroundColor: tokens.successBg }]}>
+          <CheckCircle2 size={38} strokeWidth={1.8} color={tokens.success} />
+        </View>
+        <AppText style={[styles.title, { color: tokens.ink }]}>
+          {isTimeOut ? "You're timed out" : "You're timed in"}
+        </AppText>
+        <AppText style={[styles.time, { color: tokens.muted }]}>
           {formatTime(evidence.at)} · {formatDateMediumWeekday(evidence.at)}
-        </p>
-      </div>
+        </AppText>
+      </View>
 
-      {isOpenSession && (
-        <div
-          className="success-timer"
-          role="timer"
-          aria-label={`You've been on duty for ${formatTimer(onDutyMs)}`}
+      {isOpenSession ? (
+        <View
+          accessible
+          accessibilityLabel={`You've been on duty for ${formatTimer(onDutyMs)}`}
+          style={[styles.timer, { backgroundColor: tokens.violet050, borderColor: tokens.violet200 }]}
         >
-          <span className="success-timer__label">You&apos;ve been on duty for</span>
-          <strong>{formatTimer(onDutyMs)}</strong>
-        </div>
-      )}
+          <AppText style={[styles.timerLabel, { color: tokens.muted }]}>
+            You&apos;ve been on duty for
+          </AppText>
+          <AppText style={[styles.timerValue, { color: tokens.violetInk }]}>
+            {formatTimer(onDutyMs)}
+          </AppText>
+        </View>
+      ) : null}
 
-      <div className="success-card">
-        <dl className="review-details">
-          <div className="review-row">
-            <dt>Location</dt>
-            <dd>{locationShortName}</dd>
-          </div>
-          <div className="review-row">
-            <dt>Photo</dt>
-            <dd className="success-submitted">Submitted</dd>
-          </div>
-        </dl>
-      </div>
+      <View style={[styles.card, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
+        <View style={[styles.detailRow, { borderBottomColor: tokens.border }]}>
+          <AppText style={[styles.detailLabel, { color: tokens.muted }]}>Location</AppText>
+          <AppText style={[styles.detailValue, { color: tokens.ink }]}>
+            {locationShortName}
+          </AppText>
+        </View>
+        <View style={styles.detailRow}>
+          <AppText style={[styles.detailLabel, { color: tokens.muted }]}>Photo</AppText>
+          <AppText style={[styles.detailValue, { color: tokens.success, fontWeight: '750' }]}>
+            Submitted
+          </AppText>
+        </View>
+      </View>
 
-      <div className="success-actions">
-        <Button block onClick={() => navigate('/dashboard')}>
+      <View style={styles.actions}>
+        <Button block onPress={() => navigation.navigate('Dashboard')}>
           Back to dashboard
         </Button>
-        {isOpenSession && (
+        {isOpenSession ? (
           <Button variant="outline" block disabled>
             {timeOutLabel}
           </Button>
-        )}
-        <div className="success-links">
-          <button
-            type="button"
-            className="text-link success-link"
-            onClick={() => navigate(`/history/${record.id}`)}
+        ) : null}
+        <View style={styles.links}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('RecordDetails', { recordId: record.id })}
+            style={styles.linkButton}
           >
-            View attendance record
-          </button>
-          <div className="success-export" ref={exportRef}>
-            <button
-              type="button"
-              className="text-link success-link"
-              aria-haspopup="menu"
-              aria-expanded={exportOpen}
-              aria-controls="record-export-menu"
-              onClick={() => setExportOpen((open) => !open)}
-            >
-              Export
-            </button>
-            {exportOpen && (
-              <div
-                className="success-export__menu"
-                id="record-export-menu"
-                role="menu"
-                aria-label="Export attendance record"
-              >
-                <button
-                  type="button"
-                  className="success-export__item"
-                  role="menuitem"
-                  onClick={() => handleExport('pdf')}
-                >
-                  PDF
-                </button>
-                <button
-                  type="button"
-                  className="success-export__item"
-                  role="menuitem"
-                  onClick={() => handleExport('csv')}
-                >
-                  CSV
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+            <AppText style={[styles.linkText, { color: tokens.violetInk }]}>
+              View attendance record
+            </AppText>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            disabled={exporting}
+            onPress={() => setExportOpen(true)}
+            style={styles.linkButton}
+          >
+            <AppText style={[styles.linkText, { color: tokens.violetInk }]}>
+              {exporting ? 'Exporting…' : 'Export'}
+            </AppText>
+          </Pressable>
+        </View>
+      </View>
+
+      <Sheet
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title="Export attendance record"
+        description="Choose a format for this attendance record."
+        icon={Share2}
+        tone="violet"
+      >
+        <View style={styles.exportActions}>
+          <Button variant="outline" block onPress={() => handleExport('pdf')}>
+            PDF
+          </Button>
+          <Button variant="outline" block onPress={() => handleExport('csv')}>
+            CSV
+          </Button>
+        </View>
+      </Sheet>
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  content: {
+    gap: 20,
+  },
+  hero: {
+    alignItems: 'center',
+    paddingTop: 16,
+  },
+  mark: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    borderWidth: 1,
+    borderColor: 'rgba(21,115,71,0.13)',
+  },
+  title: {
+    marginTop: 20,
+    fontSize: 22.5,
+    fontWeight: '750',
+    letterSpacing: -0.9,
+    textAlign: 'center',
+  },
+  time: {
+    marginTop: 11,
+    fontSize: 11.7,
+    fontWeight: '650',
+    textAlign: 'center',
+  },
+  timer: {
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 18,
+  },
+  timerLabel: {
+    fontSize: 11.7,
+    fontWeight: '650',
+  },
+  timerValue: {
+    fontSize: 30,
+    fontWeight: '750',
+    letterSpacing: -0.9,
+    lineHeight: 33,
+  },
+  card: {
+    paddingVertical: 5,
+    paddingHorizontal: 15,
+    borderWidth: 1,
+    borderRadius: 20,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  detailLabel: {
+    fontSize: 11.4,
+  },
+  detailValue: {
+    flexShrink: 1,
+    fontSize: 12.6,
+    fontWeight: '650',
+    textAlign: 'right',
+  },
+  actions: {
+    gap: 9,
+    marginTop: 'auto',
+  },
+  links: {
+    gap: 0,
+    marginTop: 4,
+  },
+  linkButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 42,
+  },
+  linkText: {
+    fontSize: 12.9,
+    fontWeight: '750',
+  },
+  exportActions: {
+    gap: 9,
+  },
+})

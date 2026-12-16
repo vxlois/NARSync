@@ -1,5 +1,9 @@
 import { LATE_AFTER_MINUTES } from '../services/sampleData'
-import { minutesSinceMidnight, philippinesDateKey } from './format'
+import {
+  formatPhilippinesTime,
+  minutesSinceMidnight,
+  philippinesDateKey,
+} from './format'
 
 export const STATUS_META = {
   present: { label: 'Present', tone: 'success' },
@@ -9,7 +13,7 @@ export const STATUS_META = {
   absent: { label: 'Absent', tone: 'danger' },
 }
 
-export function isLate(timeInISO) {
+function isLate(timeInISO) {
   if (!timeInISO) return false
   return minutesSinceMidnight(timeInISO) > LATE_AFTER_MINUTES
 }
@@ -62,22 +66,7 @@ export function matchesStatusFilter(record, filter) {
   return status === filter
 }
 
-export function getGroupSessionStatus(group, record, now = Date.now()) {
-  if (!group.session.valid) {
-    return { key: 'planning', label: 'Schedule not ready', tone: 'warning' }
-  }
-  if (record?.timeOut) {
-    return { key: 'completed', label: 'Duty complete', tone: 'success' }
-  }
-  if (record?.timeIn) {
-    return { key: 'on-duty', label: 'On duty', tone: 'violet' }
-  }
-  const timeIn = getTimeInAccess(group, now)
-  if (timeIn.hasSchedule && !timeIn.isOpen) {
-    return { key: 'waiting', label: 'Starts soon', tone: 'neutral' }
-  }
-  return { key: 'ready', label: 'Ready to time in', tone: 'violet' }
-}
+export const ATTENDANCE_TYPES = ['time-in', 'time-out']
 
 const PHILIPPINES_UTC_OFFSET_HOURS = 8
 const SHIFT_TIME_PATTERN = /(\d{1,2}):(\d{2})\s*(AM|PM)/gi
@@ -106,7 +95,7 @@ function philippinesTimestamp(dateKeyValue, hours, minutes) {
 }
 
 /** Parse the start and end clock times from a session shift string. */
-export function getSessionWindow(group) {
+function getSessionWindow(group) {
   const shift = group?.session?.shift
   const dateKeyValue = group?.session?.date
   if (!shift || !dateKeyValue) return { start: null, end: null }
@@ -199,19 +188,6 @@ export function getDutyTimingStatus(group, atISO, type = 'time-in') {
   }
 
   return { key: 'on-time', label: 'On time', tone: 'success', warning: '' }
-}
-
-/** Format any timestamp in Philippine Standard Time. */
-export function formatPhilippinesTime(input) {
-  if (!input) return '—'
-  const date = input instanceof Date ? input : new Date(input)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleTimeString('en-US', {
-    timeZone: 'Asia/Manila',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
 }
 
 export function formatCountdown(milliseconds) {

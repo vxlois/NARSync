@@ -22,7 +22,7 @@ function toRadians(degrees) {
  * Great-circle distance between two `{ lat, lng }` points in metres using the
  * haversine formula. Returns `null` when either point is invalid.
  */
-export function distanceBetweenCoords(from, to) {
+function distanceBetweenCoords(from, to) {
   if (!isValidCoords(from) || !isValidCoords(to)) return null
 
   const lat1 = toRadians(Number(from.lat))

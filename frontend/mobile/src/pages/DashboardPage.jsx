@@ -1,15 +1,20 @@
+import { useNavigation } from '@react-navigation/native'
+import { Activity, Bell, ChevronRight, Flag, LogIn, LogOut } from 'lucide-react-native'
 import { useMemo } from 'react'
-import { Activity, Bell, ChevronRight, Flag, LogIn, LogOut } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Pressable, StyleSheet, View } from 'react-native'
 import DutyCard from '../components/DutyCard'
+import AppText from '../components/ui/AppText'
 import Badge from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
+import Screen from '../components/ui/Screen'
 import { useApp } from '../contexts/AppContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { statusMeta } from '../utils/attendance'
 import {
+  formatMonthDay,
+  formatShortDate,
   formatTime,
   greeting,
-  parseDateKey,
   philippinesDateKey,
 } from '../utils/format'
 
@@ -25,19 +30,10 @@ function getLogStatus(record) {
 }
 
 function formatActivityDate(dateKey) {
-  const date = parseDateKey(dateKey)
   if (dateKey === philippinesDateKey()) {
-    const label = new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-    }).format(date)
-    return `Today, ${label}`
+    return `Today, ${formatMonthDay(dateKey)}`
   }
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(date)
+  return formatShortDate(dateKey)
 }
 
 function buildAttendanceLogs(records) {
@@ -69,12 +65,12 @@ function buildAttendanceLogs(records) {
     }
   })
 
-  return logs
-    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
-    .slice(0, 2)
+  return logs.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2)
 }
 
 export default function DashboardPage() {
+  const navigation = useNavigation()
+  const { tokens } = useTheme()
   const { student, todayRecord, records, settings } = useApp()
 
   const notifications = useMemo(() => {
@@ -99,7 +95,7 @@ export default function DashboardPage() {
         tone: 'warning',
         title: 'Attendance flagged',
         description: flaggedRecord.flag?.reason || 'Verification needed',
-        to: `/history/${flaggedRecord.id}`,
+        recordId: flaggedRecord.id,
       })
     }
 
@@ -108,118 +104,176 @@ export default function DashboardPage() {
 
   const activityLogs = useMemo(() => buildAttendanceLogs(records), [records])
 
+  const notificationTones = {
+    violet: { backgroundColor: tokens.violet050, color: tokens.violet700 },
+    success: { backgroundColor: tokens.successBg, color: tokens.success },
+    warning: { backgroundColor: tokens.warningBg, color: tokens.warning },
+    neutral: { backgroundColor: tokens.surfaceMuted, color: tokens.muted },
+  }
+
   return (
-    <div className="screen dashboard">
-      <header className="dashboard-head">
-        <div className="dashboard-head__copy">
-          <p className="eyebrow">{greeting()}</p>
-          <h1>LOIS LAIN</h1>
-          <p className="dashboard-head__sub">
+    <Screen>
+      <View style={styles.head}>
+        <View style={styles.headCopy}>
+          <AppText style={[styles.eyebrow, { color: tokens.violet700 }]}>
+            {greeting().toUpperCase()}
+          </AppText>
+          <AppText style={[styles.headTitle, { color: tokens.ink }]}>
+            {student.name.toUpperCase()}
+          </AppText>
+          <AppText style={[styles.headSub, { color: tokens.muted }]}>
             {student.section}
-          </p>
-        </div>
-        <Link className="avatar-link" to="/profile" aria-label="Open student profile">
-          {student.initials}
-        </Link>
-      </header>
+          </AppText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open student profile"
+          onPress={() => navigation.navigate('Profile')}
+          style={({ pressed }) => [
+            styles.avatar,
+            {
+              borderColor: pressed ? tokens.violet200 : tokens.border,
+              backgroundColor: tokens.violet050,
+            },
+          ]}
+        >
+          <AppText style={[styles.avatarText, { color: tokens.violetInk }]}>
+            {student.initials}
+          </AppText>
+        </Pressable>
+      </View>
 
-      <DutyCard compact />
+      <DutyCard />
 
-      {notifications.length > 0 && (
-        <section className="section" aria-labelledby="notifications-title">
-          <div className="section__head">
-            <h2 className="section__title" id="notifications-title">
-              Notifications
-              <span className="section__count">{notifications.length}</span>
-            </h2>
-          </div>
+      {notifications.length > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <View style={styles.sectionTitleRow}>
+              <AppText style={[styles.sectionTitle, { color: tokens.ink }]}>
+                Notifications
+              </AppText>
+              <View style={[styles.count, { backgroundColor: tokens.violet600 }]}>
+                <AppText style={styles.countText}>{notifications.length}</AppText>
+              </View>
+            </View>
+          </View>
 
-          <div className="dashboard-list">
-            {notifications.map((notification) => {
+          <View style={[styles.list, { borderColor: tokens.border, backgroundColor: tokens.surface }]}>
+            {notifications.map((notification, index) => {
               const Icon = notification.icon
+              const tone = notificationTones[notification.tone] || notificationTones.neutral
               const content = (
                 <>
-                  <span
-                    className={`notification-item__icon notification-item__icon--${notification.tone}`}
-                    aria-hidden="true"
-                  >
-                    <Icon size={17} />
-                  </span>
-                  <span className="notification-item__body">
-                    <span className="notification-item__title">{notification.title}</span>
-                    <span className="notification-item__description">
+                  <View style={[styles.notificationIcon, { backgroundColor: tone.backgroundColor }]}>
+                    <Icon size={17} color={tone.color} />
+                  </View>
+                  <View style={styles.notificationBody}>
+                    <AppText style={[styles.notificationTitle, { color: tokens.ink }]}>
+                      {notification.title}
+                    </AppText>
+                    <AppText style={[styles.notificationDescription, { color: tokens.muted }]}>
                       {notification.description}
-                    </span>
-                  </span>
-                  {notification.unread && (
-                    <span className="notification-item__unread" aria-hidden="true" />
-                  )}
-                  {notification.to && (
+                    </AppText>
+                  </View>
+                  {notification.unread ? (
+                    <View style={[styles.unread, { backgroundColor: tokens.violet600 }]} />
+                  ) : null}
+                  {notification.recordId ? (
                     <ChevronRight
-                      className="notification-item__chevron"
                       size={16}
-                      aria-hidden="true"
+                      color={tokens.mutedSoft}
+                      style={styles.notificationChevron}
                     />
-                  )}
+                  ) : null}
                 </>
               )
 
-              return notification.to ? (
-                <Link
-                  className="notification-item"
+              return notification.recordId ? (
+                <Pressable
                   key={notification.id}
-                  to={notification.to}
+                  accessibilityRole="button"
+                  onPress={() =>
+                    navigation.navigate('RecordDetails', { recordId: notification.recordId })
+                  }
+                  style={({ pressed }) => [
+                    styles.notification,
+                    index > 0 && { borderTopWidth: 1, borderTopColor: tokens.border },
+                    pressed && { backgroundColor: tokens.surfaceMuted },
+                  ]}
                 >
                   {content}
-                </Link>
+                </Pressable>
               ) : (
-                <div className="notification-item" key={notification.id}>
+                <View
+                  key={notification.id}
+                  style={[
+                    styles.notification,
+                    index > 0 && { borderTopWidth: 1, borderTopColor: tokens.border },
+                  ]}
+                >
                   {content}
-                </div>
+                </View>
               )
             })}
-          </div>
-        </section>
-      )}
+          </View>
+        </View>
+      ) : null}
 
-      <section className="section" aria-labelledby="recent-activity-title">
-        <div className="section__head">
-          <h2 className="section__title" id="recent-activity-title">
+      <View style={styles.section}>
+        <View style={styles.sectionHead}>
+          <AppText style={[styles.sectionTitle, { color: tokens.ink }]}>
             Recent activity
-          </h2>
-          {activityLogs.length > 0 && (
-            <Link className="section__link" to="/history">
-              View all
-              <ChevronRight size={14} aria-hidden="true" />
-            </Link>
-          )}
-        </div>
+          </AppText>
+          {activityLogs.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('History')}
+              style={styles.sectionLink}
+            >
+              <AppText style={[styles.sectionLinkText, { color: tokens.violet700 }]}>
+                View all
+              </AppText>
+              <ChevronRight size={14} color={tokens.violet700} />
+            </Pressable>
+          ) : null}
+        </View>
 
         {activityLogs.length > 0 ? (
-          <div className="activity-list">
-            {activityLogs.map((log) => {
+          <View style={[styles.list, { borderColor: tokens.border, backgroundColor: tokens.surface }]}>
+            {activityLogs.map((log, index) => {
               const Icon = log.type === 'in' ? LogIn : LogOut
               return (
-                <Link
-                  className="activity-card"
+                <Pressable
                   key={log.id}
-                  to={`/history/${log.recordId}`}
+                  accessibilityRole="button"
+                  onPress={() =>
+                    navigation.navigate('RecordDetails', { recordId: log.recordId })
+                  }
+                  style={({ pressed }) => [
+                    styles.activity,
+                    index > 0 && { borderTopWidth: 1, borderTopColor: tokens.border },
+                    pressed && { backgroundColor: tokens.surfaceMuted },
+                  ]}
                 >
-                  <span className="activity-card__icon" aria-hidden="true">
-                    <Icon size={19} />
-                  </span>
-                  <span className="activity-card__body">
-                    <span className="activity-card__title">{log.title}</span>
-                    <span className="activity-card__sub">{log.date}</span>
-                  </span>
-                  <span className="activity-card__end">
+                  <View style={[styles.activityIcon, { backgroundColor: tokens.violet050 }]}>
+                    <Icon size={19} color={tokens.violet700} />
+                  </View>
+                  <View style={styles.activityBody}>
+                    <AppText style={[styles.activityTitle, { color: tokens.ink }]}>
+                      {log.title}
+                    </AppText>
+                    <AppText style={[styles.activitySub, { color: tokens.muted }]}>
+                      {log.date}
+                    </AppText>
+                  </View>
+                  <View style={styles.activityEnd}>
                     <Badge tone={log.status.tone}>{log.status.label}</Badge>
-                    <ChevronRight size={17} aria-hidden="true" />
-                  </span>
-                </Link>
+                    <ChevronRight size={17} color={tokens.mutedSoft} />
+                  </View>
+                </Pressable>
               )
             })}
-          </div>
+          </View>
         ) : (
           <EmptyState
             compact
@@ -228,7 +282,163 @@ export default function DashboardPage() {
             description="Your latest attendance submission will appear here after you time in."
           />
         )}
-      </section>
-    </div>
+      </View>
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  head: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingTop: 4,
+  },
+  headCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  eyebrow: {
+    fontSize: 10.2,
+    fontWeight: '750',
+    letterSpacing: 0.9,
+  },
+  headTitle: {
+    marginTop: 2,
+    fontSize: 18.6,
+    fontWeight: '750',
+    letterSpacing: -0.65,
+    lineHeight: 22.3,
+  },
+  headSub: {
+    marginTop: 3,
+    fontSize: 10.7,
+  },
+  avatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 43,
+    height: 43,
+    borderWidth: 1,
+    borderRadius: 22,
+  },
+  avatarText: {
+    fontSize: 11.3,
+    fontWeight: '800',
+    letterSpacing: 0.1,
+  },
+  section: {
+    gap: 11,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  sectionTitle: {
+    fontSize: 14.7,
+    fontWeight: '750',
+    letterSpacing: -0.3,
+  },
+  count: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 999,
+  },
+  countText: {
+    color: '#FFFFFF',
+    fontSize: 9.6,
+    fontWeight: '750',
+  },
+  list: {
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderRadius: 18,
+  },
+  notification: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 11,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  notificationIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+  },
+  notificationBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  notificationTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 16.8,
+  },
+  notificationDescription: {
+    fontSize: 10.5,
+    lineHeight: 15.8,
+  },
+  notificationChevron: {
+    marginTop: 9,
+  },
+  unread: {
+    width: 8,
+    height: 8,
+    marginTop: 14,
+    borderRadius: 4,
+  },
+  sectionLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  sectionLinkText: {
+    fontSize: 11.7,
+    fontWeight: '700',
+  },
+  activity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 13,
+  },
+  activityIcon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+  },
+  activityBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  activityTitle: {
+    fontSize: 12.6,
+    fontWeight: '750',
+  },
+  activitySub: {
+    fontSize: 10.2,
+  },
+  activityEnd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+})

@@ -1,54 +1,14 @@
+import { useNavigation } from '@react-navigation/native'
+import { Lock, LogIn, LogOut } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Clock3, Lock, LogIn, LogOut } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
-import { useApp } from '../contexts/AppContext'
-import { formatCountdown, getTimeInAccess, getTimeOutAccess, TIME_IN_EARLY_MINUTES } from '../utils/attendance'
-import { formatTime } from '../utils/format'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { getTimeInAccess, getTimeOutAccess } from '../utils/attendance'
+import AppText from './ui/AppText'
 
-function ActionCard({ title, icon: Icon, disabled, hint, onClick, tone }) {
-  return (
-    <button
-      type="button"
-      className={`action-card action-card--${tone} ${disabled ? 'is-disabled' : ''}`.trim()}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      <span className="action-card__top">
-        <span className="action-card__icon">
-          <Icon size={21} aria-hidden="true" />
-        </span>
-        {disabled ? (
-          <Lock size={16} className="action-card__arrow" aria-hidden="true" />
-        ) : (
-          <ArrowRight size={17} className="action-card__arrow" aria-hidden="true" />
-        )}
-      </span>
-      <span>
-        <span className="action-card__title">{title}</span>
-        <span className="action-card__hint">{hint}</span>
-      </span>
-    </button>
-  )
-}
-
-export default function AttendanceActions({
-  record: recordProp,
-  group: groupProp,
-  groupId = '',
-  canSubmit = true,
-  lockReason = '',
-  variant = 'cards',
-}) {
-  const navigate = useNavigate()
-  const { todayRecord, student } = useApp()
+export default function AttendanceActions({ record, group, canSubmit = true }) {
+  const navigation = useNavigation()
   const [now, setNow] = useState(() => Date.now())
 
-  const record = recordProp === undefined ? todayRecord : recordProp
-  const group =
-    groupProp ??
-    student.groups.find((item) => item.id === groupId) ??
-    student.groups[0]
-  const groupQuery = group?.id ? `?group=${encodeURIComponent(group.id)}` : ''
   const hasTimedIn = Boolean(record?.timeIn)
   const hasTimedOut = Boolean(record?.timeOut)
   const isLocked = !canSubmit
@@ -68,121 +28,86 @@ export default function AttendanceActions({
 
   useEffect(() => {
     if (!isWaitingForTimeIn && !isWaitingForTimeOut) return undefined
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
   }, [isWaitingForTimeIn, isWaitingForTimeOut])
-
-  const timeInHint = (() => {
-    if (isLocked) return lockReason || 'Attendance is currently locked.'
-    if (hasTimedIn) return `Recorded at ${formatTime(record?.timeIn?.at)}`
-    if (!timeInAccess.hasSchedule) return 'Duty time not set'
-    if (timeInBlockedBySchedule) {
-      return `Opens at ${timeInAccess.label} · ${formatCountdown(
-        timeInAccess.remainingMs,
-      )} to go`
-    }
-    return 'Take your photo to time in'
-  })()
-  const timeOutHint = (() => {
-    if (isLocked) return lockReason || 'Attendance is currently locked.'
-    if (hasTimedOut) return `Recorded at ${formatTime(record?.timeOut?.at)}`
-    if (!hasTimedIn) return 'Time in first to unlock'
-    if (!timeOutAccess.hasSchedule) {
-      return 'Waiting for your duty end time'
-    }
-    if (timeOutBlockedBySchedule) {
-      return `Opens at ${timeOutAccess.label} · ${formatCountdown(
-        timeOutAccess.remainingMs,
-      )} to go`
-    }
-    return 'Take your photo to time out'
-  })()
 
   const timeInDisabled = isLocked || hasTimedIn || timeInBlockedBySchedule
   const timeOutDisabled =
     isLocked || !hasTimedIn || hasTimedOut || timeOutBlockedBySchedule
 
-  if (variant === 'dock') {
-    return (
-      <div className="attendance-action-row" aria-label="Attendance actions">
-        <button
-          type="button"
-          className="attendance-action-button"
-          onClick={() => navigate(`/attendance/time-in/capture${groupQuery}`)}
-          disabled={timeInDisabled}
-        >
-          <span>Time In</span>
-          {timeInDisabled ? (
-            <Lock size={16} aria-hidden="true" />
-          ) : (
-            <LogIn size={16} aria-hidden="true" />
-          )}
-        </button>
-        <button
-          type="button"
-          className="attendance-action-button"
-          onClick={() => navigate(`/attendance/time-out/capture${groupQuery}`)}
-          disabled={timeOutDisabled}
-        >
-          <span>Time Out</span>
-          {timeOutDisabled ? (
-            <Lock size={16} aria-hidden="true" />
-          ) : (
-            <LogOut size={16} aria-hidden="true" />
-          )}
-        </button>
-      </div>
-    )
-  }
+  const openCapture = (type) => navigation.navigate('Capture', { type, groupId: group?.id })
 
   return (
-    <div className="attendance-actions" aria-label="Attendance actions">
-      <ActionCard
-        title="Time In"
-        icon={LogIn}
-        tone="primary"
-        hint={timeInHint}
+    <View accessibilityLabel="Attendance actions" style={styles.dock}>
+      <Pressable
+        accessibilityRole="button"
         disabled={timeInDisabled}
-        onClick={() => navigate(`/attendance/time-in/capture${groupQuery}`)}
-      />
-      <ActionCard
-        title="Time Out"
-        icon={LogOut}
-        tone={
-          !isLocked && hasTimedIn && !hasTimedOut && !timeOutBlockedBySchedule
-            ? 'ready'
-            : 'secondary'
-        }
-        hint={timeOutHint}
+        onPress={() => openCapture('time-in')}
+        style={[styles.dockButton, timeInDisabled && styles.dockDisabled]}
+      >
+        <AppText
+          style={[
+            styles.dockLabel,
+            timeInDisabled && styles.dockLabelDisabled,
+          ]}
+        >
+          Time In
+        </AppText>
+        {timeInDisabled ? (
+          <Lock size={16} color="#9690A2" />
+        ) : (
+          <LogIn size={16} color="#FFFFFF" />
+        )}
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
         disabled={timeOutDisabled}
-        onClick={() => navigate(`/attendance/time-out/capture${groupQuery}`)}
-      />
-      {timeInBlockedBySchedule && (
-        <p className="attendance-actions__schedule-note">
-          <Clock3 size={13} aria-hidden="true" />
-          {timeInAccess.hasSchedule ? (
-            <>
-              Time In opens at <strong>{timeInAccess.label}</strong>,{' '}
-              {TIME_IN_EARLY_MINUTES} minutes before duty.
-            </>
-          ) : (
-            <>Time In opens once your schedule is published.</>
-          )}
-        </p>
-      )}
-      {timeOutBlockedBySchedule && (
-        <p className="attendance-actions__schedule-note">
-          <Clock3 size={13} aria-hidden="true" />
-          {timeOutAccess.hasSchedule ? (
-            <>
-              Time Out opens at <strong>{timeOutAccess.label}</strong>, when duty
-              ends.
-            </>
-          ) : (
-            <>Time Out opens once your duty end time is published.</>
-          )}
-        </p>
-      )}
-    </div>
+        onPress={() => openCapture('time-out')}
+        style={[styles.dockButton, timeOutDisabled && styles.dockDisabled]}
+      >
+        <AppText
+          style={[
+            styles.dockLabel,
+            timeOutDisabled && styles.dockLabelDisabled,
+          ]}
+        >
+          Time Out
+        </AppText>
+        {timeOutDisabled ? (
+          <Lock size={16} color="#9690A2" />
+        ) : (
+          <LogOut size={16} color="#FFFFFF" />
+        )}
+      </Pressable>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  dock: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  dockButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    minHeight: 52,
+    borderRadius: 15,
+    backgroundColor: '#30205C',
+  },
+  dockDisabled: {
+    backgroundColor: '#E7E4EE',
+  },
+  dockLabel: {
+    color: '#FFFFFF',
+    fontSize: 13.2,
+    fontWeight: '750',
+  },
+  dockLabelDisabled: {
+    color: '#9690A2',
+  },
+})

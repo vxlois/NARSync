@@ -1,6 +1,15 @@
-import { useEffect, useId, useRef } from 'react'
-import { createPortal } from 'react-dom'
-import { AlertTriangle, CheckCircle2, Info, ShieldQuestion, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  ShieldQuestion,
+  X,
+} from 'lucide-react-native'
+import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useTheme } from '../../contexts/ThemeContext'
+import { useResponsive } from '../../theme/responsive'
+import AppText from './AppText'
 import Button from './Button'
 
 const ICONS = {
@@ -21,75 +30,80 @@ export default function Sheet({
   tone = 'primary',
   dismissible = true,
 }) {
-  const titleId = useId()
-  const descriptionId = useId()
-  const sheetRef = useRef(null)
-  const lastFocused = useRef(null)
-  const closeRef = useRef(onClose)
-  const dismissibleRef = useRef(dismissible)
+  const { tokens } = useTheme()
+  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const { gutter } = useResponsive()
   const Icon = icon || ICONS[tone] || Info
+  const toneStyles = {
+    primary: { backgroundColor: tokens.violet050, color: tokens.violet700 },
+    violet: { backgroundColor: tokens.violet050, color: tokens.violet700 },
+    success: { backgroundColor: tokens.successBg, color: tokens.success },
+    danger: { backgroundColor: tokens.dangerBg, color: tokens.danger },
+  }[tone]
 
-  useEffect(() => {
-    closeRef.current = onClose
-    dismissibleRef.current = dismissible
-  }, [onClose, dismissible])
-
-  useEffect(() => {
-    if (!open) return undefined
-    lastFocused.current = document.activeElement
-    const focusTimer = window.setTimeout(() => sheetRef.current?.focus(), 30)
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape' && dismissibleRef.current) closeRef.current?.()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.clearTimeout(focusTimer)
-      document.removeEventListener('keydown', onKeyDown)
-      if (lastFocused.current instanceof HTMLElement) lastFocused.current.focus()
-    }
-  }, [open])
-
-  if (!open) return null
-  const container = document.getElementById('app-root') || document.body
-
-  return createPortal(
-    <div
-      className="sheet-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && dismissible) onClose?.()
-      }}
+  return (
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={() => dismissible && onClose?.()}
     >
-      <div
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
-        tabIndex={-1}
-        ref={sheetRef}
-      >
-        <div className="sheet__handle" aria-hidden="true" />
-        {dismissible && (
-          <button className="sheet__close" type="button" onClick={onClose} aria-label="Close dialog">
-            <X size={18} aria-hidden="true" />
-          </button>
-        )}
-        <div className={`confirm__icon confirm__icon--${tone}`} aria-hidden="true">
-          <Icon size={22} />
-        </div>
-        <h2 className="sheet__title" id={titleId}>
-          {title}
-        </h2>
-        {description && (
-          <p className="sheet__description" id={descriptionId}>
-            {description}
-          </p>
-        )}
-        {children && <div className="sheet__content">{children}</div>}
-        {footer && <div className="sheet__footer">{footer}</div>}
-      </div>
-    </div>,
-    container,
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => dismissible && onClose?.()}
+        />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: tokens.surface,
+              maxHeight: Math.max(260, height - insets.top - 16),
+              paddingBottom: 22 + insets.bottom,
+              paddingLeft: Math.max(gutter, insets.left + 12),
+              paddingRight: Math.max(gutter, insets.right + 12),
+            },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: tokens.borderStrong }]} />
+          {dismissible ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close dialog"
+              onPress={onClose}
+              style={[
+                styles.close,
+                {
+                  backgroundColor: tokens.surfaceMuted,
+                  borderColor: tokens.border,
+                },
+              ]}
+            >
+              <X size={18} color={tokens.muted} />
+            </Pressable>
+          ) : null}
+          <ScrollView
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scroll}
+          >
+            <View style={[styles.icon, toneStyles]}>
+              <Icon size={22} color={toneStyles.color} />
+            </View>
+            <AppText style={[styles.title, { color: tokens.ink }]}>{title}</AppText>
+            {description ? (
+              <AppText style={[styles.description, { color: tokens.muted }]}>
+                {description}
+              </AppText>
+            ) : null}
+            {children ? <View style={styles.content}>{children}</View> : null}
+            {footer ? <View style={styles.footer}>{footer}</View> : null}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   )
 }
 
@@ -116,21 +130,96 @@ export function ConfirmSheet({
       icon={icon}
       dismissible={!loading}
       footer={
-        <div className="sheet__actions">
-          <Button variant="outline" onClick={onClose} disabled={loading}>
+        <View style={styles.actions}>
+          <Button variant="outline" onPress={onClose} disabled={loading} style={styles.flex}>
             {cancelLabel}
           </Button>
           <Button
             variant={tone === 'danger' ? 'danger' : 'primary'}
-            onClick={onConfirm}
+            onPress={onConfirm}
             loading={loading}
+            style={styles.flexWide}
           >
             {confirmLabel}
           </Button>
-        </div>
+        </View>
       }
     >
       {children}
     </Sheet>
   )
 }
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(17,17,17,0.5)',
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 600,
+    paddingTop: 10,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
+  scroll: {
+    paddingBottom: 4,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 999,
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  close: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    zIndex: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+  },
+  icon: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 46,
+    height: 46,
+    marginBottom: 13,
+    borderRadius: 15,
+  },
+  title: {
+    paddingRight: 42,
+    fontSize: 18.6,
+    fontWeight: '750',
+    letterSpacing: -0.4,
+    lineHeight: 23,
+  },
+  description: {
+    marginTop: 6,
+    fontSize: 13.3,
+    lineHeight: 21.3,
+  },
+  content: {
+    marginTop: 15,
+  },
+  footer: {
+    marginTop: 20,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 9,
+  },
+  flex: {
+    flex: 1,
+  },
+  flexWide: {
+    flex: 1.25,
+  },
+})

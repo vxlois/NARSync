@@ -1,14 +1,22 @@
+import { CalendarDays, CalendarX2, ChevronDown, Search, X } from 'lucide-react-native'
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CalendarX2, ChevronDown, Search, X } from 'lucide-react'
+import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import RecordCard from '../components/RecordCard'
+import AppText from '../components/ui/AppText'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
+import Screen from '../components/ui/Screen'
+import Sheet from '../components/ui/Sheet'
 import Skeleton from '../components/ui/Skeleton'
 import { useApp } from '../contexts/AppContext'
+import { useTheme } from '../contexts/ThemeContext'
+import { round, useResponsive } from '../theme/responsive'
 import { matchesStatusFilter, statusMeta } from '../utils/attendance'
 import {
   dateKey,
   formatDateLong,
+  formatMonthDay,
+  formatMonthLabel,
   parseDateKey,
   philippinesDateKey,
 } from '../utils/format'
@@ -22,24 +30,17 @@ const STATUS_FILTERS = [
 ]
 
 function SkeletonRecord() {
+  const { tokens } = useTheme()
   return (
-    <div className="skeleton-record">
-      <Skeleton className="skeleton" />
-      <div className="skeleton-record__body">
+    <View style={[styles.skeletonCard, { borderColor: tokens.border }]}>
+      <Skeleton style={{ width: 45, height: 53, borderRadius: 12 }} />
+      <View style={styles.skeletonBody}>
         <Skeleton style={{ height: 9, width: '38%', borderRadius: 6 }} />
         <Skeleton style={{ height: 13, width: '72%', borderRadius: 6 }} />
         <Skeleton style={{ height: 9, width: '55%', borderRadius: 6 }} />
-      </div>
-    </div>
+      </View>
+    </View>
   )
-}
-
-function formatMonthLabel(monthKey) {
-  const [year, month] = monthKey.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date(year, month - 1, 1))
 }
 
 function startOfWeek(date) {
@@ -48,13 +49,6 @@ function startOfWeek(date) {
   start.setDate(start.getDate() - offset)
   start.setHours(0, 0, 0, 0)
   return start
-}
-
-function formatMonthDay(date) {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-  }).format(date)
 }
 
 function formatWeekLabel(weekStartKey, currentWeekStart) {
@@ -91,16 +85,19 @@ function groupRecordsByWeek(records) {
 }
 
 export default function HistoryPage() {
+  const { tokens } = useTheme()
+  const { scale, isCompact } = useResponsive()
   const { records } = useApp()
   const currentMonth = philippinesDateKey().slice(0, 7)
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [monthFilter, setMonthFilter] = useState(currentMonth)
+  const [monthOpen, setMonthOpen] = useState(false)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setLoading(false), 650)
-    return () => window.clearTimeout(timer)
+    const timer = setTimeout(() => setLoading(false), 650)
+    return () => clearTimeout(timer)
   }, [])
 
   const monthOptions = useMemo(() => {
@@ -149,101 +146,117 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="screen">
-      <header className="tab-header">
-        <div>
-          <h1>Attendance history</h1>
-        </div>
-      </header>
+    <Screen>
+      <View style={styles.header}>
+        <AppText style={[styles.headerTitle, { color: tokens.ink }]}>
+          Attendance history
+        </AppText>
+      </View>
 
-      <div className="history-tools">
-        <div className="history-tools__row">
-          <div className="input-wrap history-search">
-            <Search size={17} aria-hidden="true" />
-            <input
-              className="input"
-              type="search"
+      <View style={styles.tools}>
+        <View style={styles.toolsRow}>
+          <View
+            style={[
+              styles.search,
+              { borderColor: tokens.border, backgroundColor: tokens.surface },
+            ]}
+          >
+            <Search size={17} color={tokens.mutedSoft} />
+            <TextInput
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChangeText={setQuery}
               placeholder="Search hospital"
-              aria-label="Search hospital"
+              placeholderTextColor={tokens.placeholder}
+              accessibilityLabel="Search hospital"
+              style={[styles.searchInput, { color: tokens.ink, fontSize: round(13.2 * scale) }]}
+              maxFontSizeMultiplier={1.4}
             />
-            {query && (
-              <button
-                type="button"
-                className="input-action"
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
+            {query ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => setQuery('')}
+                style={styles.searchClear}
               >
-                <X size={15} aria-hidden="true" />
-              </button>
-            )}
-          </div>
+                <X size={15} color={tokens.mutedSoft} />
+              </Pressable>
+            ) : null}
+          </View>
 
-          <label className="month-picker">
-            <CalendarDays size={18} aria-hidden="true" />
-            <span className="month-picker__value">{formatMonthLabel(monthFilter)}</span>
-            <ChevronDown size={16} aria-hidden="true" />
-            <select
-              className="month-picker__select"
-              value={monthFilter}
-              onChange={(event) => setMonthFilter(event.target.value)}
-              aria-label="Filter by month"
-            >
-              {monthOptions.map((month) => (
-                <option key={month} value={month}>
-                  {formatMonthLabel(month)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Filter by month"
+            onPress={() => setMonthOpen(true)}
+            style={[
+              styles.monthPicker,
+              {
+                borderColor: tokens.border,
+                backgroundColor: tokens.surface,
+                maxWidth: isCompact ? 124 : 150,
+              },
+            ]}
+          >
+            <CalendarDays size={18} color={tokens.mutedSoft} />
+            <AppText style={[styles.monthValue, { color: tokens.ink }]} numberOfLines={1}>
+              {formatMonthLabel(monthFilter)}
+            </AppText>
+            <ChevronDown size={16} color={tokens.mutedSoft} />
+          </Pressable>
+        </View>
 
-        <div
-          className="filter-chips"
-          role="group"
-          aria-label="Filter attendance by status"
-        >
-          {STATUS_FILTERS.map((filter) => (
-            <button
-              key={filter.id}
-              type="button"
-              className={`chip ${statusFilter === filter.id ? 'is-active' : ''}`.trim()}
-              onClick={() => setStatusFilter(filter.id)}
-              aria-pressed={statusFilter === filter.id}
-            >
-              {filter.label}
-            </button>
-          ))}
-        </div>
-      </div>
+        <View style={styles.chips} accessibilityLabel="Filter attendance by status">
+          {STATUS_FILTERS.map((filter) => {
+            const active = statusFilter === filter.id
+            return (
+              <Pressable
+                key={filter.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setStatusFilter(filter.id)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  {
+                    borderColor: active ? tokens.violet900 : tokens.border,
+                    backgroundColor: active ? tokens.violet900 : tokens.surface,
+                  },
+                  pressed && !active && { backgroundColor: tokens.surfaceMuted },
+                ]}
+              >
+                <AppText
+                  style={[
+                    styles.chipText,
+                    { color: active ? '#FFFFFF' : tokens.muted },
+                  ]}
+                >
+                  {filter.label}
+                </AppText>
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
 
       {loading ? (
-        <div className="record-list" aria-label="Loading attendance records" role="status">
+        <View accessibilityLabel="Loading attendance records" style={styles.records}>
           <SkeletonRecord />
           <SkeletonRecord />
           <SkeletonRecord />
-          <span className="sr-only">Loading attendance history…</span>
-        </div>
+        </View>
       ) : weekGroups.length > 0 ? (
-        <div className="history-groups">
+        <View style={styles.groups}>
           {weekGroups.map((group) => (
-            <section
-              className="history-group"
-              key={group.key}
-              aria-labelledby={`history-week-${group.key}`}
-            >
-              <h2 className="history-group__title" id={`history-week-${group.key}`}>
-                {group.label}
-              </h2>
-              <div className="record-list record-list--grouped">
+            <View key={group.key} style={styles.group}>
+              <AppText style={[styles.groupTitle, { color: tokens.muted }]}>
+                {group.label.toUpperCase()}
+              </AppText>
+              <View style={styles.records}>
                 {group.records.map((record) => (
-                  <RecordCard key={record.id} record={record} variant="history" />
+                  <RecordCard key={record.id} record={record} />
                 ))}
-              </div>
-            </section>
+              </View>
+            </View>
           ))}
-        </div>
+        </View>
       ) : (
         <EmptyState
           icon={CalendarX2}
@@ -255,13 +268,164 @@ export default function HistoryPage() {
           }
           action={
             hasFilters ? (
-              <Button variant="secondary" size="sm" onClick={resetFilters}>
+              <Button variant="secondary" size="sm" onPress={resetFilters}>
                 Reset filters
               </Button>
             ) : null
           }
         />
       )}
-    </div>
+
+      <Sheet
+        open={monthOpen}
+        onClose={() => setMonthOpen(false)}
+        title="Filter by month"
+        icon={CalendarDays}
+        tone="violet"
+      >
+        <View style={styles.monthList}>
+          {monthOptions.map((month) => {
+            const active = month === monthFilter
+            return (
+              <Pressable
+                key={month}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setMonthFilter(month)
+                  setMonthOpen(false)
+                }}
+                style={({ pressed }) => [
+                  styles.monthOption,
+                  { borderColor: tokens.border },
+                  active && { backgroundColor: tokens.violet050 },
+                  pressed && !active && { backgroundColor: tokens.surfaceMuted },
+                ]}
+              >
+                <AppText
+                  style={[
+                    styles.monthOptionText,
+                    { color: active ? tokens.violetInk : tokens.ink },
+                    active && { fontWeight: '750' },
+                  ]}
+                >
+                  {formatMonthLabel(month)}
+                </AppText>
+              </Pressable>
+            )
+          })}
+        </View>
+      </Sheet>
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  header: {
+    paddingTop: 4,
+  },
+  headerTitle: {
+    fontSize: 21.3,
+    fontWeight: '750',
+    letterSpacing: -0.85,
+  },
+  tools: {
+    gap: 10,
+  },
+  toolsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  search: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 46,
+    paddingVertical: 0,
+  },
+  searchClear: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+  },
+  monthPicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 48,
+    paddingHorizontal: 11,
+    borderWidth: 1,
+    borderRadius: 14,
+  },
+  monthValue: {
+    flexShrink: 1,
+    fontSize: 11.7,
+    fontWeight: '650',
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 999,
+  },
+  chipText: {
+    fontSize: 11.1,
+    fontWeight: '650',
+  },
+  groups: {
+    gap: 18,
+  },
+  group: {
+    gap: 8,
+  },
+  groupTitle: {
+    fontSize: 9.9,
+    fontWeight: '750',
+    letterSpacing: 0.7,
+  },
+  records: {
+    gap: 9,
+  },
+  skeletonCard: {
+    flexDirection: 'row',
+    gap: 11,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  skeletonBody: {
+    flex: 1,
+    gap: 7,
+    paddingTop: 3,
+  },
+  monthList: {
+    gap: 6,
+  },
+  monthOption: {
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 13,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  monthOptionText: {
+    fontSize: 13.2,
+    fontWeight: '650',
+  },
+})

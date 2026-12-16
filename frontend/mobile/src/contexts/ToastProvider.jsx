@@ -10,7 +10,7 @@ export default function ToastProvider({ children }) {
   const dismiss = useCallback((id) => {
     const timer = timers.current.get(id)
     if (timer) {
-      window.clearTimeout(timer)
+      clearTimeout(timer)
       timers.current.delete(id)
     }
     setToasts((current) => current.filter((toast) => toast.id !== id))
@@ -20,7 +20,7 @@ export default function ToastProvider({ children }) {
     (message, tone = 'default') => {
       const id = nextId++
       setToasts((current) => [...current.slice(-2), { id, message, tone }])
-      const timer = window.setTimeout(() => dismiss(id), 3600)
+      const timer = setTimeout(() => dismiss(id), 3600)
       timers.current.set(id, timer)
       return id
     },
@@ -30,7 +30,7 @@ export default function ToastProvider({ children }) {
   useEffect(() => {
     const activeTimers = timers.current
     return () => {
-      activeTimers.forEach((timer) => window.clearTimeout(timer))
+      activeTimers.forEach((timer) => clearTimeout(timer))
       activeTimers.clear()
     }
   }, [])

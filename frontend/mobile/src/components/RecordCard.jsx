@@ -1,14 +1,36 @@
-import { ChevronRight, LogIn, LogOut } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useNavigation } from '@react-navigation/native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { useTheme } from '../contexts/ThemeContext'
+import { getRecordStatus, STATUS_META } from '../utils/attendance'
 import {
   formatDayParts,
   formatTime,
   philippinesDateKey,
 } from '../utils/format'
-import { getRecordStatus, STATUS_META } from '../utils/attendance'
-import StatusPill from './StatusPill'
+import AppText from './ui/AppText'
 
-function HistoryRecordCard({ record }) {
+function StatusBadge({ status }) {
+  const { tokens } = useTheme()
+  const tones = {
+    neutral: { backgroundColor: tokens.badgeNeutralBg, color: tokens.muted },
+    violet: { backgroundColor: tokens.violet050, color: tokens.violet700 },
+    success: { backgroundColor: tokens.successBg, color: tokens.success },
+    warning: { backgroundColor: tokens.warningBg, color: tokens.warning },
+    danger: { backgroundColor: tokens.dangerBg, color: tokens.danger },
+  }
+  const palette = tones[status.tone] || tones.neutral
+  return (
+    <View style={[styles.statusBadge, { backgroundColor: palette.backgroundColor }]}>
+      <AppText style={[styles.statusText, { color: palette.color }]}>
+        {status.label}
+      </AppText>
+    </View>
+  )
+}
+
+export default function RecordCard({ record }) {
+  const navigation = useNavigation()
+  const { tokens } = useTheme()
   const day = formatDayParts(record.date)
   const statusKey = getRecordStatus(record)
   const historyStatus = statusKey === 'in_progress' ? 'incomplete' : statusKey
@@ -25,72 +47,116 @@ function HistoryRecordCard({ record }) {
     }`
   })()
 
-  const rangeTone =
+  const rangeColor =
     historyStatus === 'incomplete'
-      ? 'record-card__range--warning'
+      ? tokens.warning
       : historyStatus === 'absent'
-        ? 'record-card__range--danger'
-        : ''
+        ? tokens.danger
+        : tokens.muted
 
   return (
-    <Link
-      className={`record-card record-card--history ${isToday ? 'is-today' : ''}`.trim()}
-      to={`/history/${record.id}`}
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => navigation.navigate('RecordDetails', { recordId: record.id })}
+      style={({ pressed }) => [
+        styles.historyCard,
+        {
+          backgroundColor: pressed ? tokens.surfaceMuted : tokens.surface,
+        },
+      ]}
     >
-      <div className="record-card__date" aria-hidden="true">
-        <span className="record-card__day">{day.day}</span>
-        <span className="record-card__weekday-name">
+      <View
+        style={[
+          styles.historyDate,
+          { backgroundColor: isToday ? tokens.violet900 : tokens.violet050 },
+        ]}
+      >
+        <AppText
+          style={[styles.historyDay, { color: isToday ? tokens.white : tokens.violetInk }]}
+        >
+          {day.day}
+        </AppText>
+        <AppText
+          style={[
+            styles.historyWeekday,
+            { color: isToday ? 'rgba(255,255,255,0.9)' : tokens.violet700 },
+          ]}
+        >
           {day.weekday.charAt(0) + day.weekday.slice(1).toLowerCase()}
-        </span>
-      </div>
-      <div className="record-card__body">
-        <h3 className="record-card__hospital">
+        </AppText>
+      </View>
+      <View style={styles.historyBody}>
+        <AppText style={[styles.hospital, { color: tokens.ink }]}>
           {record.duty?.facility || 'Clinical duty'}
-        </h3>
-        <div className="record-card__meta">
-          <span className={`badge badge--${status.tone}`}>{status.label}</span>
-          <span className={`record-card__range ${rangeTone}`.trim()}>{range}</span>
-        </div>
-      </div>
-    </Link>
+        </AppText>
+        <View style={styles.metaRow}>
+          <StatusBadge status={status} />
+          <AppText style={[styles.range, { color: rangeColor }]}>{range}</AppText>
+        </View>
+      </View>
+    </Pressable>
   )
 }
 
-export default function RecordCard({ record, showTimes = true, variant = 'default' }) {
-  if (variant === 'history') {
-    return <HistoryRecordCard record={record} />
-  }
-
-  const day = formatDayParts(record.date)
-
-  return (
-    <Link className="record-card" to={`/history/${record.id}`}>
-      <div className="record-card__date" aria-hidden="true">
-        <span className="record-card__day">{day.day}</span>
-        <span className="record-card__month">{day.month}</span>
-      </div>
-      <div className="record-card__body">
-        <div className="record-card__heading">
-          <div>
-            <p className="record-card__weekday">{day.weekday}</p>
-            <h3>{record.duty?.facility || 'Clinical duty'}</h3>
-          </div>
-          <StatusPill record={record} />
-        </div>
-        {showTimes && (
-          <div className="record-card__times">
-            <span>
-              <LogIn size={14} aria-hidden="true" />
-              {record.timeIn ? formatTime(record.timeIn.at) : 'No time in'}
-            </span>
-            <span>
-              <LogOut size={14} aria-hidden="true" />
-              {record.timeOut ? formatTime(record.timeOut.at) : 'No time out'}
-            </span>
-          </div>
-        )}
-      </div>
-      <ChevronRight className="record-card__chevron" size={18} aria-hidden="true" />
-    </Link>
-  )
-}
+const styles = StyleSheet.create({
+  statusBadge: {
+    flexShrink: 0,
+    paddingVertical: 3,
+    paddingHorizontal: 7,
+    borderRadius: 999,
+  },
+  statusText: {
+    fontSize: 8.6,
+    fontWeight: '750',
+    letterSpacing: 0.1,
+    lineHeight: 12,
+  },
+  historyCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+  },
+  historyDate: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 56,
+    minHeight: 72,
+    flexShrink: 0,
+    borderRadius: 14,
+  },
+  historyDay: {
+    fontSize: 16.8,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+    lineHeight: 20,
+  },
+  historyWeekday: {
+    marginTop: 4,
+    fontSize: 8.7,
+    fontWeight: '700',
+    lineHeight: 10.5,
+  },
+  historyBody: {
+    flex: 1,
+    minWidth: 0,
+    paddingTop: 2,
+  },
+  hospital: {
+    fontSize: 11.7,
+    fontWeight: '750',
+    letterSpacing: -0.15,
+    lineHeight: 16.4,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 9,
+    marginTop: 7,
+  },
+  range: {
+    fontSize: 10.5,
+    fontVariant: ['tabular-nums'],
+  },
+})

@@ -1,37 +1,50 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigation, useRoute } from '@react-navigation/native'
 import {
   AlertTriangle,
   CheckCircle2,
   RotateCcw,
   ScanFace,
-} from 'lucide-react'
+} from 'lucide-react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Image, StyleSheet, View } from 'react-native'
 import AttendanceProgress from '../components/AttendanceProgress'
 import InlineNotice from '../components/InlineNotice'
 import PageHeader from '../components/PageHeader'
+import AppText from '../components/ui/AppText'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import EmptyState from '../components/ui/EmptyState'
+import Screen from '../components/ui/Screen'
 import { useApp } from '../contexts/AppContext'
+import { useTheme } from '../contexts/ThemeContext'
 import { useToast } from '../contexts/ToastContext'
 import { getLocationShortName } from '../services/sampleData'
-import { getDutyTimingStatus } from '../utils/attendance'
-import { formatDateLong, formatTime } from '../utils/format'
+import { ATTENDANCE_TYPES, getDutyTimingStatus } from '../utils/attendance'
 import { formatDistance } from '../utils/geo'
+import { formatDateLong, formatTime } from '../utils/format'
 
-const VALID_TYPES = ['time-in', 'time-out']
+function WarningNote({ children }) {
+  const { tokens } = useTheme()
+  return (
+    <View
+      style={[
+        styles.note,
+        { backgroundColor: tokens.warningBg, borderColor: tokens.warningBorder },
+      ]}
+    >
+      <AlertTriangle size={18} color={tokens.warning} />
+      <AppText style={[styles.noteText, { color: tokens.warning }]}>{children}</AppText>
+    </View>
+  )
+}
 
 export default function ReviewPage() {
-  const { type } = useParams()
-  const [searchParams] = useSearchParams()
-  const navigate = useNavigate()
+  const navigation = useNavigation()
+  const route = useRoute()
+  const { tokens } = useTheme()
   const { toast } = useToast()
-  const {
-    student,
-    draft,
-    clearDraft,
-    submitAttendance,
-  } = useApp()
+  const { type, groupId: groupParam } = route.params || {}
+  const { student, draft, clearDraft, submitAttendance } = useApp()
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -40,16 +53,15 @@ export default function ReviewPage() {
 
   useEffect(() => {
     return () => {
-      if (submitTimer.current) window.clearTimeout(submitTimer.current)
+      if (submitTimer.current) clearTimeout(submitTimer.current)
     }
   }, [])
 
-  const isValidType = VALID_TYPES.includes(type)
+  const isValidType = ATTENDANCE_TYPES.includes(type)
   const isTimeOut = type === 'time-out'
   const typeLabel = isTimeOut ? 'Time out' : 'Time in'
-  const groupId = searchParams.get('group') || draft?.groupId || student.group.id
+  const groupId = groupParam || draft?.groupId || student.group.id
   const group = student.groups.find((item) => item.id === groupId) ?? null
-  const capturePath = `/attendance/${isValidType ? type : 'time-in'}/capture?group=${groupId}`
   const draftMatches =
     draft && draft.type === type && (!draft.groupId || draft.groupId === group?.id)
   const dutyTiming = draftMatches
@@ -62,9 +74,7 @@ export default function ReviewPage() {
     dutyTiming?.key === 'outside'
       ? "You're outside your scheduled duty hours. You can still submit."
       : dutyTiming?.warning || ''
-  const locationDistance = draftMatches
-    ? formatDistance(draft.distanceToFacility)
-    : null
+  const locationDistance = draftMatches ? formatDistance(draft.distanceToFacility) : null
   const locationOk = Boolean(
     draftMatches && draft.locationAvailable && draft.withinGeofence !== false,
   )
@@ -79,13 +89,19 @@ export default function ReviewPage() {
           ? 'This duty facility does not have a GPS pin and check-in radius yet.'
           : ''
 
+  const openCapture = () =>
+    navigation.navigate('Capture', {
+      type: isValidType ? type : 'time-in',
+      groupId,
+    })
+
   if (!isValidType || !group || !draftMatches) {
     return (
-      <div className="screen">
+      <Screen>
         <PageHeader
           title="Check and submit"
           eyebrow="Attendance review"
-          backTo={capturePath}
+          backTo="Capture"
           backLabel="Back to capture"
         />
         <EmptyState
@@ -93,15 +109,12 @@ export default function ReviewPage() {
           title="No evidence captured"
           description="Capture or select your own photo before reviewing attendance evidence."
           action={
-            <Button
-              variant="secondary"
-              onClick={() => navigate(capturePath)}
-            >
+            <Button variant="secondary" onPress={openCapture}>
               Open camera capture
             </Button>
           }
         />
-      </div>
+      </Screen>
     )
   }
 
@@ -110,7 +123,7 @@ export default function ReviewPage() {
     submittingRef.current = true
     setError('')
     setSubmitting(true)
-    submitTimer.current = window.setTimeout(() => {
+    submitTimer.current = setTimeout(() => {
       try {
         const record = submitAttendance({
           type,
@@ -126,12 +139,12 @@ export default function ReviewPage() {
             distanceToFacility: draft.distanceToFacility,
             photoLabel: 'Individual photo',
             studentId: draft.studentId,
-            faceVerified: true,
+            faceVerified: draft.faceVerified ?? true,
           },
         })
         clearDraft()
         toast(`${typeLabel} recorded.`, 'success')
-        navigate(`/attendance/success/${record.id}?type=${type}`, { replace: true })
+        navigation.replace('Success', { recordId: record.id, type })
       } catch (submissionError) {
         submittingRef.current = false
         setError(submissionError.message)
@@ -141,88 +154,153 @@ export default function ReviewPage() {
   }
 
   return (
-    <div className="screen review-screen">
+    <Screen contentContainerStyle={styles.content}>
       <PageHeader
-        className="review-header"
         title="Check and submit"
         eyebrow={group.name}
-        backTo={capturePath}
+        backTo="Capture"
         backLabel="Back to photo"
         right={<AttendanceProgress current={2} />}
       />
 
-      <div className="review-photo-circle">
+      <View style={styles.photoCircle}>
         {draft.image ? (
-          <img src={draft.image} alt="Your attendance photo" />
+          <Image
+            source={{ uri: draft.image }}
+            style={styles.photo}
+            resizeMode="cover"
+            accessibilityLabel="Your attendance photo"
+          />
         ) : null}
-      </div>
+      </View>
 
-      <Card className="review-time">
-        <p className="review-time__label">{typeLabel}</p>
-        <p className="review-time__clock">{formatTime(draft.capturedAt)}</p>
-        <p className="review-time__date">{formatDateLong(draft.capturedAt)}</p>
+      <Card style={styles.timeCard}>
+        <AppText style={[styles.timeLabel, { color: tokens.muted }]}>
+          {typeLabel.toUpperCase()}
+        </AppText>
+        <AppText style={[styles.clock, { color: tokens.ink }]}>
+          {formatTime(draft.capturedAt)}
+        </AppText>
+        <AppText style={[styles.date, { color: tokens.muted }]}>
+          {formatDateLong(draft.capturedAt)}
+        </AppText>
       </Card>
 
-      <Card className="review-checks">
-        <div className="review-check">
-          <span className="review-check__icon" aria-hidden="true">
-            <CheckCircle2 size={16} />
-          </span>
-          <strong>Face matched</strong>
-        </div>
-        <div className="review-check">
-          <span
-            className={`review-check__icon ${locationOk ? '' : 'is-warning'}`.trim()}
-            aria-hidden="true"
-          >
-            {locationOk ? (
-              <CheckCircle2 size={16} />
-            ) : (
-              <AlertTriangle size={16} />
-            )}
-          </span>
-          <strong>Location: {locationShortName}</strong>
-        </div>
+      <Card style={styles.checks}>
+        <View style={styles.check}>
+          <CheckCircle2 size={16} color={tokens.success} />
+          <AppText style={[styles.checkText, { color: tokens.ink }]}>Face matched</AppText>
+        </View>
+        <View style={styles.check}>
+          {locationOk ? (
+            <CheckCircle2 size={16} color={tokens.success} />
+          ) : (
+            <AlertTriangle size={16} color={tokens.warning} />
+          )}
+          <AppText style={[styles.checkText, { color: tokens.ink }]}>
+            Location: {locationShortName}
+          </AppText>
+        </View>
       </Card>
 
-      {locationNote && (
-        <div className="review-hours-note" role="status">
-          <AlertTriangle size={18} aria-hidden="true" />
-          <p>{locationNote}</p>
-        </div>
-      )}
+      {locationNote ? <WarningNote>{locationNote}</WarningNote> : null}
+      {dutyNote ? <WarningNote>{dutyNote}</WarningNote> : null}
 
-      {dutyNote && (
-        <div className="review-hours-note" role="status">
-          <AlertTriangle size={18} aria-hidden="true" />
-          <p>{dutyNote}</p>
-        </div>
-      )}
+      {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
 
-      {error && <InlineNotice tone="danger">{error}</InlineNotice>}
-
-      <div className="review-footer">
-        <Button
-          block
-          onClick={handleSubmit}
-          disabled={submitting}
-          loading={submitting}
-        >
+      <View style={styles.footer}>
+        <Button block onPress={handleSubmit} disabled={submitting} loading={submitting}>
           Submit {typeLabel.toLowerCase()}
         </Button>
         <Button
           variant="outline"
           block
           icon={RotateCcw}
-          onClick={() => navigate(capturePath)}
+          onPress={openCapture}
           disabled={submitting}
         >
           Retake photo
         </Button>
-        <p className="review-footer__hint">
+        <AppText style={[styles.hint, { color: tokens.mutedSoft }]}>
           Your photo and location are saved when you submit.
-        </p>
-      </div>
-    </div>
+        </AppText>
+      </View>
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  content: {
+    gap: 15,
+  },
+  photoCircle: {
+    alignSelf: 'center',
+    width: '58%',
+    maxWidth: 220,
+    aspectRatio: 1,
+    overflow: 'hidden',
+    borderWidth: 3,
+    borderColor: '#3FBF8A',
+    borderRadius: 999,
+    backgroundColor: '#1B1527',
+  },
+  photo: {
+    width: '100%',
+    height: '100%',
+  },
+  timeCard: {
+    alignItems: 'center',
+    paddingVertical: 14,
+  },
+  timeLabel: {
+    fontSize: 9.9,
+    fontWeight: '750',
+    letterSpacing: 0.9,
+  },
+  clock: {
+    fontSize: 26,
+    fontWeight: '750',
+    letterSpacing: -1,
+  },
+  date: {
+    fontSize: 11.1,
+  },
+  checks: {
+    gap: 9,
+    paddingVertical: 14,
+  },
+  check: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checkText: {
+    flex: 1,
+    fontSize: 12.3,
+    fontWeight: '650',
+  },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    paddingVertical: 12,
+    paddingHorizontal: 13,
+    borderWidth: 1,
+    borderRadius: 14,
+  },
+  noteText: {
+    flex: 1,
+    fontSize: 11.4,
+    lineHeight: 17.7,
+  },
+  footer: {
+    gap: 9,
+    marginTop: 'auto',
+  },
+  hint: {
+    marginTop: 2,
+    fontSize: 10.2,
+    lineHeight: 15.5,
+    textAlign: 'center',
+  },
+})

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   buildInitialRecords,
   defaultSettings,
@@ -7,12 +8,12 @@ import {
   sampleStudent,
 } from '../services/sampleData'
 import {
-  formatPhilippinesTime,
+  ATTENDANCE_TYPES,
   getScheduledTimeOut,
   getTimeInAccess,
   TIME_IN_EARLY_MINUTES,
 } from '../utils/attendance'
-import { philippinesDateKey } from '../utils/format'
+import { formatPhilippinesTime, philippinesDateKey } from '../utils/format'
 import { AppContext } from './AppContext'
 
 const emptyFaceViews = () =>
@@ -23,37 +24,35 @@ const emptyFaceViews = () =>
 
 const FACE_REGISTRATION_STORAGE_KEY = 'narsync.face-registration.v1'
 
-function readStoredFaceCompletedAt() {
-  if (typeof window === 'undefined') return null
-  try {
-    const stored = window.localStorage.getItem(FACE_REGISTRATION_STORAGE_KEY)
-    if (!stored) return null
-    const parsed = JSON.parse(stored)
-    return typeof parsed?.completedAt === 'string' ? parsed.completedAt : null
-  } catch {
-    return null
-  }
-}
-
-function storeFaceCompletedAt(completedAt) {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(
-      FACE_REGISTRATION_STORAGE_KEY,
-      JSON.stringify({ completedAt }),
-    )
-  } catch {
-    // Storage can be unavailable in private browsing; keep the in-memory state.
-  }
-}
-
 export default function AppProvider({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [records, setRecords] = useState(buildInitialRecords)
   const [faceViews, setFaceViews] = useState(emptyFaceViews)
-  const [faceCompletedAt, setFaceCompletedAt] = useState(readStoredFaceCompletedAt)
+  const [faceCompletedAt, setFaceCompletedAt] = useState(null)
   const [settings, setSettings] = useState(defaultSettings)
   const [draft, setDraft] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    AsyncStorage.getItem(FACE_REGISTRATION_STORAGE_KEY)
+      .then((stored) => {
+        if (cancelled || !stored) return
+        try {
+          const parsed = JSON.parse(stored)
+          if (typeof parsed?.completedAt === 'string') {
+            setFaceCompletedAt(parsed.completedAt)
+          }
+        } catch {
+          // Ignore malformed storage and keep the fresh state.
+        }
+      })
+      .catch(() => {
+        // Storage can be unavailable; keep the in-memory state.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const today = philippinesDateKey()
   const getTodayRecord = useCallback(
@@ -108,14 +107,17 @@ export default function AppProvider({ children }) {
       throw new Error('Capture the frontal facial image before completing registration.')
     }
     const completedAt = new Date().toISOString()
-    storeFaceCompletedAt(completedAt)
+    AsyncStorage.setItem(
+      FACE_REGISTRATION_STORAGE_KEY,
+      JSON.stringify({ completedAt }),
+    ).catch(() => {})
     setFaceCompletedAt(completedAt)
     return completedAt
   }, [faceCompletedAt, faceViews])
 
   const submitAttendance = useCallback(
     ({ type, evidence, groupId = sampleStudent.group.id }) => {
-      if (type !== 'time-in' && type !== 'time-out') {
+      if (!ATTENDANCE_TYPES.includes(type)) {
         throw new Error('Unknown attendance type.')
       }
 
@@ -215,6 +217,10 @@ export default function AppProvider({ children }) {
     [faceCompleted, getTodayRecord, today],
   )
 
+  const clearDraft = useCallback(() => {
+    setDraft(null)
+  }, [])
+
   const updateSetting = useCallback((key, value) => {
     setSettings((current) => ({ ...current, [key]: value }))
   }, [])
@@ -243,7 +249,7 @@ export default function AppProvider({ children }) {
       settings,
       draft,
       setDraft,
-      clearDraft: () => setDraft(null),
+      clearDraft,
       login,
       logout,
       captureFaceView,
@@ -263,6 +269,7 @@ export default function AppProvider({ children }) {
       faceCompletedAt,
       settings,
       draft,
+      clearDraft,
       login,
       logout,
       captureFaceView,

@@ -6,7 +6,7 @@ monitoring dashboard, and an Express API.
 ```text
 NARSync/
   frontend/
-    mobile/     React + Vite student application (mobile-first UI)
+    mobile/     React Native + Expo student application
     web/        React + Vite RLE monitoring dashboard
   backend/      Node.js + Express REST API
   database/     PostgreSQL migrations and seeds (placeholders)
@@ -15,28 +15,27 @@ NARSync/
 
 ## Frontend: mobile
 
-The student experience is the existing mobile-first React application. It is
-served by Vite and centered in a phone-style frame on desktop. It is intentionally
-kept as a React web app during the repository restructuring: the current
-functionality and UI remain unchanged. A future React Native + Expo migration can
-reuse the same pages, contexts, services, and utilities.
+The student experience is a native React Native application built with Expo SDK 58
+and shipped as an Android APK. The original screens, design tokens, state, and
+workflows are preserved with native components (no WebView). Navigation uses a
+React Navigation native stack with a custom bottom navigation bar, camera and GPS
+use Expo modules, exports use native sharing/printing, and facial checks use ML Kit
+face detection on the captured photo.
 
 ```text
 frontend/mobile/
-  public/                 Static brand assets
+  android/                Generated native Android project (after prebuild)
+  app.json                Expo configuration, permissions, and plugins
+  index.js                Expo entry point
   src/
-    assets/               Future bundled assets
+    assets/               Brand logo SVG components
     components/           Student components and the shared ui/ primitives
     contexts/             Session, attendance, theme, and toast state
-    hooks/                Camera and face-check hooks
-    layouts/              AppShell layout with bottom navigation
-    pages/                Student screens and route targets
+    pages/                Student screens
     services/             Local sample data service
-    styles/               Design tokens, shared components, and page styles
-    utils/                Attendance rules, formatting, GPS, exports, capture
-    App.jsx               Student route tree and auth guard
-    main.jsx              Provider composition and entry point
-    index.css             Style entry point
+    theme/                Design tokens and font families
+    utils/                Attendance rules, formatting, GPS, exports, face check
+    App.jsx               Native stack navigation, auth guard, bottom nav
 ```
 
 ## Frontend: web
