@@ -2,14 +2,15 @@ import { useCallback, useMemo, useState } from 'react'
 import {
   buildInitialRecords,
   defaultSettings,
-  DEMO_CREDENTIALS,
+  SAMPLE_CREDENTIALS,
   FACE_VIEW_KEYS,
-  mockStudent,
-} from '../data/mockData'
+  sampleStudent,
+} from '../data/sampleData'
 import {
   formatPhilippinesTime,
   getScheduledTimeOut,
   getTimeInAccess,
+  TIME_IN_EARLY_MINUTES,
 } from '../utils/attendance'
 import { philippinesDateKey } from '../utils/format'
 import { AppContext } from './AppContext'
@@ -20,26 +21,52 @@ const emptyFaceViews = () =>
     return views
   }, {})
 
+const FACE_REGISTRATION_STORAGE_KEY = 'narsync.face-registration.v1'
+
+function readStoredFaceCompletedAt() {
+  if (typeof window === 'undefined') return null
+  try {
+    const stored = window.localStorage.getItem(FACE_REGISTRATION_STORAGE_KEY)
+    if (!stored) return null
+    const parsed = JSON.parse(stored)
+    return typeof parsed?.completedAt === 'string' ? parsed.completedAt : null
+  } catch {
+    return null
+  }
+}
+
+function storeFaceCompletedAt(completedAt) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(
+      FACE_REGISTRATION_STORAGE_KEY,
+      JSON.stringify({ completedAt }),
+    )
+  } catch {
+    // Storage can be unavailable in private browsing; keep the in-memory state.
+  }
+}
+
 export default function AppProvider({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [records, setRecords] = useState(buildInitialRecords)
   const [faceViews, setFaceViews] = useState(emptyFaceViews)
-  const [faceCompletedAt, setFaceCompletedAt] = useState(null)
+  const [faceCompletedAt, setFaceCompletedAt] = useState(readStoredFaceCompletedAt)
   const [settings, setSettings] = useState(defaultSettings)
   const [draft, setDraft] = useState(null)
 
   const today = philippinesDateKey()
   const getTodayRecord = useCallback(
-    (groupId = mockStudent.group.id) =>
+    (groupId = sampleStudent.group.id) =>
       records.find(
         (record) =>
           record.date === today &&
-          (record.groupId || mockStudent.group.id) === groupId,
+          (record.groupId || sampleStudent.group.id) === groupId,
       ) ?? null,
     [records, today],
   )
   const todayRecord = useMemo(
-    () => getTodayRecord(mockStudent.group.id),
+    () => getTodayRecord(sampleStudent.group.id),
     [getTodayRecord],
   )
 
@@ -51,7 +78,7 @@ export default function AppProvider({ children }) {
 
   const login = useCallback(({ studentId, password }) => {
     const id = studentId.trim()
-    if (id !== DEMO_CREDENTIALS.studentId || password !== DEMO_CREDENTIALS.password) {
+    if (id !== SAMPLE_CREDENTIALS.studentId || password !== SAMPLE_CREDENTIALS.password) {
       throw new Error('The student ID or password is incorrect.')
     }
     setIsAuthenticated(true)
@@ -62,33 +89,37 @@ export default function AppProvider({ children }) {
     setDraft(null)
   }, [])
 
-  const captureFaceView = useCallback((viewId) => {
-    if (!FACE_VIEW_KEYS.includes(viewId)) return
-    setFaceViews((current) => ({ ...current, [viewId]: true }))
-  }, [])
+  const captureFaceView = useCallback(
+    (viewId) => {
+      // Facial registration is a one-time onboarding step. Once completed, the
+      // captured views are locked and cannot be replaced.
+      if (faceCompleted || !FACE_VIEW_KEYS.includes(viewId)) return
+      setFaceViews((current) => ({ ...current, [viewId]: true }))
+    },
+    [faceCompleted],
+  )
 
   const completeFaceRegistration = useCallback(() => {
+    if (faceCompletedAt) {
+      throw new Error('Your facial registration is already complete and cannot be repeated.')
+    }
     const allCaptured = FACE_VIEW_KEYS.every((key) => faceViews[key])
     if (!allCaptured) {
-      throw new Error('Capture all five facial views before completing registration.')
+      throw new Error('Capture the frontal facial image before completing registration.')
     }
     const completedAt = new Date().toISOString()
+    storeFaceCompletedAt(completedAt)
     setFaceCompletedAt(completedAt)
     return completedAt
-  }, [faceViews])
-
-  const resetFaceRegistration = useCallback(() => {
-    setFaceViews(emptyFaceViews())
-    setFaceCompletedAt(null)
-  }, [])
+  }, [faceCompletedAt, faceViews])
 
   const submitAttendance = useCallback(
-    ({ type, evidence, groupId = mockStudent.group.id }) => {
+    ({ type, evidence, groupId = sampleStudent.group.id }) => {
       if (type !== 'time-in' && type !== 'time-out') {
         throw new Error('Unknown attendance type.')
       }
 
-      const group = mockStudent.groups.find((item) => item.id === groupId)
+      const group = sampleStudent.groups.find((item) => item.id === groupId)
       if (!group) {
         throw new Error(
           'Attendance can only be submitted for your assigned RLE groups.',
@@ -112,10 +143,9 @@ export default function AppProvider({ children }) {
           throw new Error('You have already timed in for this duty day.')
         }
 
-        // Backend enforcement: Time In opens 30 minutes before the published
-        // duty start in Philippine Standard Time (UTC+8). The early window is
-        // calculated from an absolute timestamp, so the device time zone does
-        // not change when students may time in.
+        // Time In opens 15 minutes before the published duty start in
+        // Philippine Standard Time (UTC+8). The window is calculated from an
+        // absolute timestamp, so the device time zone cannot shift access.
         const timeInAccess = getTimeInAccess(group)
         if (!timeInAccess.hasSchedule) {
           throw new Error(
@@ -124,7 +154,7 @@ export default function AppProvider({ children }) {
         }
         if (!timeInAccess.isOpen) {
           throw new Error(
-            `Time In is not open yet. You can time in starting ${timeInAccess.label} Philippine Standard Time, 30 minutes before your ${timeInAccess.startLabel} duty.`,
+            `Time In is not open yet. You can time in starting ${timeInAccess.label} Philippine Standard Time, ${TIME_IN_EARLY_MINUTES} minutes before your ${timeInAccess.startLabel} duty.`,
           )
         }
 
@@ -147,7 +177,7 @@ export default function AppProvider({ children }) {
           record,
           ...current.filter(
             (item) =>
-              !(item.date === today && (item.groupId || mockStudent.group.id) === group.id),
+              !(item.date === today && (item.groupId || sampleStudent.group.id) === group.id),
           ),
         ])
         return record
@@ -160,8 +190,8 @@ export default function AppProvider({ children }) {
         throw new Error('You have already timed out for this duty day.')
       }
 
-      // Backend enforcement: time out follows the published shift end in
-      // Philippine Standard Time (UTC+8), regardless of the device time zone.
+      // Time Out follows the published shift end in Philippine Standard Time
+      // (UTC+8), regardless of the device time zone.
       const scheduledTimeOut = getScheduledTimeOut(group)
       if (!scheduledTimeOut) {
         throw new Error(
@@ -189,10 +219,10 @@ export default function AppProvider({ children }) {
     setSettings((current) => ({ ...current, [key]: value }))
   }, [])
 
-  const resetDemoData = useCallback(() => {
+  const resetSampleData = useCallback(() => {
     setRecords(buildInitialRecords())
-    setFaceViews(emptyFaceViews())
-    setFaceCompletedAt(null)
+    // Facial registration is kept: it is completed only once during the
+    // student's initial registration.
     setSettings(defaultSettings)
     setDraft(null)
   }, [])
@@ -200,7 +230,7 @@ export default function AppProvider({ children }) {
   const value = useMemo(
     () => ({
       isAuthenticated,
-      student: mockStudent,
+      student: sampleStudent,
       records,
       todayRecord,
       getTodayRecord,
@@ -218,10 +248,9 @@ export default function AppProvider({ children }) {
       logout,
       captureFaceView,
       completeFaceRegistration,
-      resetFaceRegistration,
       submitAttendance,
       updateSetting,
-      resetDemoData,
+      resetSampleData,
     }),
     [
       isAuthenticated,
@@ -238,10 +267,9 @@ export default function AppProvider({ children }) {
       logout,
       captureFaceView,
       completeFaceRegistration,
-      resetFaceRegistration,
       submitAttendance,
       updateSetting,
-      resetDemoData,
+      resetSampleData,
     ],
   )
 

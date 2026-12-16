@@ -11,7 +11,7 @@ import {
 import { Link } from 'react-router-dom'
 import AttendanceActions from './AttendanceActions'
 import GroupDutyCard from './GroupDutyCard'
-import { getTimeInAccess, getTimeOutAccess } from '../utils/attendance'
+import { getTimeInAccess, getTimeOutAccess, TIME_IN_EARLY_MINUTES } from '../utils/attendance'
 import { formatDateLong, formatTime } from '../utils/format'
 
 function timelineEntry(evidence) {
@@ -282,7 +282,7 @@ export default function AttendanceSessionCard({
             evidence={record?.timeIn}
             missingText={
               hasValidSchedule
-                ? `Opens at ${timeInAccess.label} Philippine time, 30 minutes before your duty.`
+                ? `Opens at ${timeInAccess.label} Philippine time, ${TIME_IN_EARLY_MINUTES} minutes before your duty.`
                 : 'A published duty schedule is needed before you can time in.'
             }
           />

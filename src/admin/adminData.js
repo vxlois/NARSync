@@ -1,7 +1,13 @@
 import { dateKey, minutesSinceMidnight, parseDateKey } from '../utils/format'
 
-/** Fictional staff accounts used to preview role-based access. */
+/** Authorized personnel accounts and role-based access definitions. */
 export const ADMIN_ROLE_STORAGE_KEY = 'narsync-admin-role'
+export const ADMIN_SESSION_STORAGE_KEY = 'narsync-admin-session'
+
+export const ADMIN_CREDENTIALS = {
+  coordinator: { password: 'narsync' },
+  departmentHead: { password: 'narsync' },
+}
 
 export const ROLE_DEFINITIONS = {
   coordinator: {
@@ -413,11 +419,16 @@ function isoAt(offset, hours, minutes) {
 }
 
 function nameParts(name) {
-  return name
+  return String(name || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/,.*$/, ' ')
+    .replace(/\b(?:Mr|Mrs|Ms|Dr|Atty|Prof|Engr)\.?\s+/gi, ' ')
+    .replace(/\b(?:Jr|Sr|II|III|IV)\.?\s*$/i, ' ')
     .replace(/\b[A-Z]\.\s?/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .split(' ')
+    .filter(Boolean)
 }
 
 export function getInitials(name) {

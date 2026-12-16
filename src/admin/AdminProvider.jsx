@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { AdminContext } from './AdminContext'
 import {
+  ADMIN_CREDENTIALS,
   ADMIN_ROLE_STORAGE_KEY,
+  ADMIN_SESSION_STORAGE_KEY,
   buildInitialAdminData,
   isScheduleComplete,
   ROLE_DEFINITIONS,
@@ -15,6 +17,27 @@ function readStoredRole() {
     return ROLE_DEFINITIONS[storedRole] ? storedRole : 'coordinator'
   } catch {
     return 'coordinator'
+  }
+}
+
+function readStoredSession() {
+  try {
+    const storedRole = window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY)
+    return ROLE_DEFINITIONS[storedRole] ? storedRole : null
+  } catch {
+    return null
+  }
+}
+
+function storeSession(role) {
+  try {
+    if (role) {
+      window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, role)
+    } else {
+      window.sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY)
+    }
+  } catch {
+    // The session remains available in memory when storage is unavailable.
   }
 }
 
@@ -47,7 +70,8 @@ function reconcileMemberships({ students, groups, targetGroupId, memberIds }) {
 }
 
 export default function AdminProvider({ children }) {
-  const [role, setRoleState] = useState(readStoredRole)
+  const [sessionRole, setSessionRole] = useState(readStoredSession)
+  const [role, setRoleState] = useState(() => readStoredSession() || readStoredRole())
   const [students, setStudents] = useState(initialData.students)
   const [groups, setGroups] = useState(initialData.groups)
   const [schedules, setSchedules] = useState(initialData.schedules)
@@ -56,16 +80,57 @@ export default function AdminProvider({ children }) {
   const [notifications, setNotifications] = useState(initialData.notifications)
   const [settings, setSettings] = useState(initialData.settings)
 
-  const setRole = useCallback((nextRole) => {
-    if (!ROLE_DEFINITIONS[nextRole]) return
+  const login = useCallback(({ role: nextRole, email, password }) => {
+    const account = ROLE_DEFINITIONS[nextRole]
+    const credentials = ADMIN_CREDENTIALS[nextRole]
+    if (!account || !credentials) {
+      throw new Error('Select an authorized personnel account to continue.')
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    if (normalizedEmail !== account.email.toLowerCase() || password !== credentials.password) {
+      throw new Error('The email or password is incorrect.')
+    }
+
     setRoleState(nextRole)
+    setSessionRole(nextRole)
+    storeSession(nextRole)
     try {
       window.sessionStorage.setItem(ADMIN_ROLE_STORAGE_KEY, nextRole)
     } catch {
-      // Session storage is optional; the in-memory role still updates.
+      // The in-memory session still updates when storage is unavailable.
     }
   }, [])
 
+  const logout = useCallback(() => {
+    setSessionRole(null)
+    setRoleState('coordinator')
+    storeSession(null)
+    try {
+      window.sessionStorage.removeItem(ADMIN_ROLE_STORAGE_KEY)
+    } catch {
+      // The in-memory session still clears when storage is unavailable.
+    }
+  }, [])
+
+  const setRole = useCallback(
+    (nextRole) => {
+      if (!ROLE_DEFINITIONS[nextRole]) return
+      setRoleState(nextRole)
+      try {
+        window.sessionStorage.setItem(ADMIN_ROLE_STORAGE_KEY, nextRole)
+      } catch {
+        // Session storage is optional; the in-memory role still updates.
+      }
+      if (sessionRole) {
+        setSessionRole(nextRole)
+        storeSession(nextRole)
+      }
+    },
+    [sessionRole],
+  )
+
+  const isAuthenticated = Boolean(sessionRole)
   const canManage = role === 'coordinator'
   const currentUser = ROLE_DEFINITIONS[role]
 
@@ -243,8 +308,11 @@ export default function AdminProvider({ children }) {
 
   const value = useMemo(
     () => ({
+      isAuthenticated,
       role,
       setRole,
+      login,
+      logout,
       currentUser,
       canManage,
       students,
@@ -266,8 +334,11 @@ export default function AdminProvider({ children }) {
       markAllNotificationsRead,
     }),
     [
+      isAuthenticated,
       role,
       setRole,
+      login,
+      logout,
       currentUser,
       canManage,
       students,

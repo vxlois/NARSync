@@ -1,23 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  Building2,
+  AlertTriangle,
   CheckCircle2,
-  MapPin,
+  RotateCcw,
   ScanFace,
-  ShieldCheck,
 } from 'lucide-react'
-import DemoNotice from '../components/DemoNotice'
+import AttendanceProgress from '../components/AttendanceProgress'
+import InlineNotice from '../components/InlineNotice'
 import PageHeader from '../components/PageHeader'
-import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import EmptyState from '../components/ui/EmptyState'
-import { ConfirmSheet } from '../components/ui/Sheet'
 import { useApp } from '../context/AppContext'
 import { useToast } from '../context/ToastContext'
-import { simulatedLocation } from '../data/mockData'
-import { formatDateLong, formatTimestamp } from '../utils/format'
+import { getLocationShortName } from '../data/sampleData'
+import { getDutyTimingStatus } from '../utils/attendance'
+import { formatDateLong, formatTime } from '../utils/format'
+import { formatDistance } from '../utils/geo'
 
 const VALID_TYPES = ['time-in', 'time-out']
 
@@ -29,15 +29,14 @@ export default function ReviewPage() {
   const {
     student,
     draft,
-    setDraft,
     clearDraft,
     submitAttendance,
   } = useApp()
 
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const submitTimer = useRef(null)
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     return () => {
@@ -53,12 +52,38 @@ export default function ReviewPage() {
   const capturePath = `/attendance/${isValidType ? type : 'time-in'}/capture?group=${groupId}`
   const draftMatches =
     draft && draft.type === type && (!draft.groupId || draft.groupId === group?.id)
+  const dutyTiming = draftMatches
+    ? getDutyTimingStatus(group, draft.capturedAt, type)
+    : null
+  const locationShortName = draftMatches
+    ? draft.locationShortName || getLocationShortName(draft.locationName)
+    : ''
+  const dutyNote =
+    dutyTiming?.key === 'outside'
+      ? "You're outside your scheduled duty hours. You can still submit."
+      : dutyTiming?.warning || ''
+  const locationDistance = draftMatches
+    ? formatDistance(draft.distanceToFacility)
+    : null
+  const locationOk = Boolean(
+    draftMatches && draft.locationAvailable && draft.withinGeofence !== false,
+  )
+  const locationNote = !draftMatches
+    ? ''
+    : !draft.locationAvailable
+      ? draft.locationError ||
+        'Your current location could not be retrieved. Move to an open area and try again.'
+      : draft.withinGeofence === false
+        ? `Your photo was taken ${locationDistance ?? 'outside the allowed radius'} from ${locationShortName}. Move closer to your duty facility before submitting.`
+        : draft.locationVerified === false
+          ? 'This duty facility does not have a GPS pin and check-in radius yet.'
+          : ''
 
   if (!isValidType || !group || !draftMatches) {
     return (
       <div className="screen">
         <PageHeader
-          title={`Review ${isTimeOut ? 'time out' : 'time in'}`}
+          title="Check and submit"
           eyebrow="Attendance review"
           backTo={capturePath}
           backLabel="Back to capture"
@@ -80,19 +105,9 @@ export default function ReviewPage() {
     )
   }
 
-  const handleRetryLocation = () => {
-    setDraft({
-      ...draft,
-      locationAvailable: true,
-      locationName: group.session.facility,
-      address: group.session.address,
-      coords: { ...simulatedLocation.coords },
-      accuracy: simulatedLocation.accuracy,
-    })
-    toast('Location retrieved.', 'success')
-  }
-
-  const handleConfirm = () => {
+  const handleSubmit = () => {
+    if (submittingRef.current) return
+    submittingRef.current = true
     setError('')
     setSubmitting(true)
     submitTimer.current = window.setTimeout(() => {
@@ -107,182 +122,107 @@ export default function ReviewPage() {
             coords: draft.coords,
             accuracy: draft.accuracy,
             available: draft.locationAvailable,
-            simulated: true,
+            withinGeofence: draft.withinGeofence,
+            distanceToFacility: draft.distanceToFacility,
             photoLabel: 'Individual photo',
             studentId: draft.studentId,
             faceVerified: true,
           },
         })
         clearDraft()
-        setConfirmOpen(false)
         toast(`${typeLabel} recorded.`, 'success')
         navigate(`/attendance/success/${record.id}?type=${type}`, { replace: true })
       } catch (submissionError) {
+        submittingRef.current = false
         setError(submissionError.message)
         setSubmitting(false)
-        setConfirmOpen(false)
       }
     }, 900)
   }
 
   return (
-    <div className="screen">
+    <div className="screen review-screen">
       <PageHeader
-        title={`Confirm ${typeLabel.toLowerCase()}`}
+        className="review-header"
+        title="Check and submit"
         eyebrow={group.name}
-        backTo={`/attendance/${type}/capture?group=${group.id}`}
+        backTo={capturePath}
         backLabel="Back to photo"
+        right={<AttendanceProgress current={2} />}
       />
 
-      <div className="evidence-photo">
-        <span className="badge badge--light evidence-photo__badge">Individual photo</span>
-        <ScanFace size={40} aria-hidden="true" />
-        <strong>Your attendance photo</strong>
-        <small>{formatTimestamp(draft.capturedAt)}</small>
+      <div className="review-photo-circle">
+        {draft.image ? (
+          <img src={draft.image} alt="Your attendance photo" />
+        ) : null}
       </div>
 
-      <Card>
-        <h2 className="section__title" style={{ marginBottom: 5 }}>
-          Evidence details
-        </h2>
-        <dl className="review-details">
-          <div className="review-row">
-            <dt>Attendance type</dt>
-            <dd>{typeLabel}</dd>
-          </div>
-          <div className="review-row">
-            <dt>Duty date</dt>
-            <dd>{formatDateLong(group.session.date)}</dd>
-          </div>
-          <div className="review-row">
-            <dt>Captured at</dt>
-            <dd>{formatTimestamp(draft.capturedAt)}</dd>
-          </div>
-          <div className="review-row">
-            <dt>Photo source</dt>
-            <dd>{draft.method}</dd>
-          </div>
-          <div className="review-row">
-            <dt>Face verification</dt>
-            <dd>Registered facial data matched</dd>
-          </div>
-          <div className="review-row">
-            <dt>RLE group</dt>
-            <dd>{group.name}</dd>
-          </div>
-        </dl>
+      <Card className="review-time">
+        <p className="review-time__label">{typeLabel}</p>
+        <p className="review-time__clock">{formatTime(draft.capturedAt)}</p>
+        <p className="review-time__date">{formatDateLong(draft.capturedAt)}</p>
       </Card>
 
-      <section className="review-location" aria-labelledby="review-retrieved-title">
-        <div className="review-location__head">
-          <MapPin size={17} aria-hidden="true" />
-          <div className="review-location__titles">
-            <p id="review-retrieved-title">Retrieved location</p>
-            <strong>{draft.locationName}</strong>
-            <span>{draft.address}</span>
-          </div>
-          <Badge tone={draft.locationAvailable ? 'violet' : 'warning'}>
-            {draft.locationAvailable ? 'Retrieved' : 'Unavailable'}
-          </Badge>
+      <Card className="review-checks">
+        <div className="review-check">
+          <span className="review-check__icon" aria-hidden="true">
+            <CheckCircle2 size={16} />
+          </span>
+          <strong>Face matched</strong>
         </div>
-
-        {draft.locationAvailable ? (
-          <div className="location-card__coords">
-            <span>{draft.coords.lat.toFixed(5)}, {draft.coords.lng.toFixed(5)}</span>
-            <span>±{draft.accuracy} m accuracy</span>
-            <span>GPS</span>
-          </div>
-        ) : (
-          <DemoNotice tone="warning">
-            No location was retrieved. You can still review and submit this attendance,
-            or retry the reading.
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleRetryLocation}
-              style={{ marginTop: 4, marginLeft: -8 }}
-            >
-              Retry location
-            </Button>
-          </DemoNotice>
-        )}
-      </section>
-
-      <section className="review-location" aria-labelledby="review-assigned-title">
-        <div className="review-location__head">
-          <Building2 size={17} aria-hidden="true" />
-          <div className="review-location__titles">
-            <p id="review-assigned-title">Assigned clinical duty location</p>
-            <strong>{group.session.facility}</strong>
-            <span>{group.session.address}</span>
-          </div>
-          <Badge tone="neutral">Assigned</Badge>
+        <div className="review-check">
+          <span
+            className={`review-check__icon ${locationOk ? '' : 'is-warning'}`.trim()}
+            aria-hidden="true"
+          >
+            {locationOk ? (
+              <CheckCircle2 size={16} />
+            ) : (
+              <AlertTriangle size={16} />
+            )}
+          </span>
+          <strong>Location: {locationShortName}</strong>
         </div>
-        <div className={`compare-strip ${draft.locationAvailable ? 'is-match' : ''}`.trim()}>
-          {draft.locationAvailable ? (
-            <>
-              <ShieldCheck size={15} aria-hidden="true" />
-              Location matches your assigned duty location.
-            </>
-          ) : (
-            <>
-              <MapPin size={15} aria-hidden="true" />
-              Location comparison is unavailable for this submission.
-            </>
-          )}
-        </div>
-      </section>
+      </Card>
 
-      {error && (
-        <DemoNotice tone="danger">{error}</DemoNotice>
+      {locationNote && (
+        <div className="review-hours-note" role="status">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <p>{locationNote}</p>
+        </div>
       )}
 
-      <div className="submit-bar">
+      {dutyNote && (
+        <div className="review-hours-note" role="status">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <p>{dutyNote}</p>
+        </div>
+      )}
+
+      {error && <InlineNotice tone="danger">{error}</InlineNotice>}
+
+      <div className="review-footer">
         <Button
           block
-          icon={CheckCircle2}
-          onClick={() => setConfirmOpen(true)}
+          onClick={handleSubmit}
           disabled={submitting}
+          loading={submitting}
         >
           Submit {typeLabel.toLowerCase()}
         </Button>
-        <p className="submit-bar__hint">
-          Check your photo, time, and location, then submit.
+        <Button
+          variant="outline"
+          block
+          icon={RotateCcw}
+          onClick={() => navigate(capturePath)}
+          disabled={submitting}
+        >
+          Retake photo
+        </Button>
+        <p className="review-footer__hint">
+          Your photo and location are saved when you submit.
         </p>
       </div>
-
-      <ConfirmSheet
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={handleConfirm}
-        title={`Submit ${typeLabel.toLowerCase()}?`}
-        description={`Your photo and location will be saved as your ${typeLabel.toLowerCase()} for today.`}
-        confirmLabel={`Yes, submit ${typeLabel.toLowerCase()}`}
-        cancelLabel="Go back"
-        loading={submitting}
-        icon={CheckCircle2}
-      >
-        <div className="confirm-summary">
-          <div className="confirm-summary__row">
-            <span>Type</span>
-            <strong>{typeLabel}</strong>
-          </div>
-          <div className="confirm-summary__row">
-            <span>Timestamp</span>
-            <strong>{formatTimestamp(draft.capturedAt)}</strong>
-          </div>
-          <div className="confirm-summary__row">
-            <span>Location</span>
-            <strong>
-              {draft.locationAvailable ? draft.locationName : 'Location unavailable'}
-            </strong>
-          </div>
-          <div className="confirm-summary__row">
-            <span>Evidence</span>
-            <strong>Individual photo</strong>
-          </div>
-        </div>
-      </ConfirmSheet>
     </div>
   )
 }

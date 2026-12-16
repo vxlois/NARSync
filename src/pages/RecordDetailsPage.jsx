@@ -10,7 +10,7 @@ import {
   Stethoscope,
   Users,
 } from 'lucide-react'
-import DemoNotice from '../components/DemoNotice'
+import InlineNotice from '../components/InlineNotice'
 import PageHeader from '../components/PageHeader'
 import StatusPill from '../components/StatusPill'
 import Button from '../components/ui/Button'
@@ -210,7 +210,7 @@ export default function RecordDetailsPage() {
         </div>
       </Card>
 
-      {record.note && <DemoNotice tone="warning">{record.note}</DemoNotice>}
+      {record.note && <InlineNotice tone="warning">{record.note}</InlineNotice>}
 
       {isOpenSession && todayRecord?.timeIn && (
         <>

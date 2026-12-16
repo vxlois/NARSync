@@ -5,13 +5,16 @@ import {
   CheckCircle2,
   Eye,
   MapPin,
+  Moon,
   Save,
   ShieldCheck,
   SlidersHorizontal,
+  Sun,
   UserCog,
 } from 'lucide-react'
 import { useAdmin } from '../AdminContext'
 import { ROLE_DEFINITIONS } from '../adminData'
+import { useTheme } from '../../context/ThemeContext'
 import { useToast } from '../../context/ToastContext'
 import Avatar from '../components/Avatar'
 import ViewOnlyNotice from '../components/ViewOnlyNotice'
@@ -86,6 +89,7 @@ function SliderField({
 
 export default function AdminSettingsPage() {
   const { settings, canManage, role, setRole, updateSettings } = useAdmin()
+  const { isDark, toggleTheme } = useTheme()
   const { toast } = useToast()
   const [form, setForm] = useState({ ...settings })
 
@@ -121,7 +125,7 @@ export default function AdminSettingsPage() {
               <h3 id="profile-settings-title">Profile</h3>
               <UserCog size={19} aria-hidden="true" />
             </div>
-            <p className="adm-card__description">Switch to preview each role.</p>
+            <p className="adm-card__description">Switch the active authorized personnel role.</p>
 
             <div className="adm-role-grid">
               {Object.values(ROLE_DEFINITIONS).map((roleOption) => {
@@ -149,6 +153,24 @@ export default function AdminSettingsPage() {
                   </button>
                 )
               })}
+            </div>
+          </section>
+
+          <section className="adm-card" aria-labelledby="appearance-settings-title">
+            <div className="adm-card__head">
+              <h3 id="appearance-settings-title">Appearance</h3>
+              {isDark ? <Moon size={19} aria-hidden="true" /> : <Sun size={19} aria-hidden="true" />}
+            </div>
+            <p className="adm-card__description">
+              Choose how the workspace looks on this device.
+            </p>
+            <div className="adm-toggle-list">
+              <Toggle
+                label="Dark mode"
+                description="Use the dark workspace theme."
+                checked={isDark}
+                onChange={() => toggleTheme()}
+              />
             </div>
           </section>
 

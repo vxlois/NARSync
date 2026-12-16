@@ -1,4 +1,4 @@
-import { LATE_AFTER_MINUTES } from '../data/mockData'
+import { LATE_AFTER_MINUTES } from '../data/sampleData'
 import { minutesSinceMidnight, philippinesDateKey } from './format'
 
 export const STATUS_META = {
@@ -83,7 +83,7 @@ const PHILIPPINES_UTC_OFFSET_HOURS = 8
 const SHIFT_TIME_PATTERN = /(\d{1,2}):(\d{2})\s*(AM|PM)/gi
 
 /** Students may time in this many minutes before their duty starts. */
-export const TIME_IN_EARLY_MINUTES = 30
+export const TIME_IN_EARLY_MINUTES = 15
 
 function to24Hour(hours, meridiem) {
   const value = Number(hours) % 12
@@ -134,6 +134,73 @@ export function getScheduledTimeOut(group) {
   return getSessionWindow(group).end
 }
 
+const LATE_GRACE_MINUTES = 15
+
+/**
+ * Classify a capture time against the published duty window. Time In is open
+ * from 15 minutes before the shift, and a 15-minute grace period marks lateness.
+ * Time Out is expected at shift end (also with a 15-minute grace period).
+ */
+export function getDutyTimingStatus(group, atISO, type = 'time-in') {
+  const at = atISO ? new Date(atISO) : null
+  const { start, end } = getSessionWindow(group)
+  const isTimeOut = type === 'time-out'
+
+  if (!at || Number.isNaN(at.getTime()) || !start) {
+    return {
+      key: 'outside',
+      label: 'Outside duty hours',
+      tone: 'warning',
+      warning: 'This capture is outside your scheduled duty hours.',
+    }
+  }
+
+  const captureTime = at.getTime()
+
+  if (isTimeOut) {
+    if (!end || captureTime < end.getTime()) {
+      return {
+        key: 'outside',
+        label: 'Outside duty hours',
+        tone: 'warning',
+        warning: 'This time out is before your scheduled duty end.',
+      }
+    }
+    if (captureTime > end.getTime() + LATE_GRACE_MINUTES * 60 * 1000) {
+      return {
+        key: 'late',
+        label: 'Late',
+        tone: 'warning',
+        warning: 'This time out is after the 15-minute grace period.',
+      }
+    }
+    return { key: 'on-time', label: 'On time', tone: 'success', warning: '' }
+  }
+
+  const opensAt = start.getTime() - TIME_IN_EARLY_MINUTES * 60 * 1000
+  const lateAt = start.getTime() + LATE_GRACE_MINUTES * 60 * 1000
+
+  if (captureTime < opensAt || (end && captureTime > end.getTime())) {
+    return {
+      key: 'outside',
+      label: 'Outside duty hours',
+      tone: 'warning',
+      warning: 'This capture is outside your scheduled duty hours.',
+    }
+  }
+
+  if (captureTime > lateAt) {
+    return {
+      key: 'late',
+      label: 'Late',
+      tone: 'warning',
+      warning: 'This capture is after the 15-minute grace period.',
+    }
+  }
+
+  return { key: 'on-time', label: 'On time', tone: 'success', warning: '' }
+}
+
 /** Format any timestamp in Philippine Standard Time. */
 export function formatPhilippinesTime(input) {
   if (!input) return '—'
@@ -159,7 +226,7 @@ export function formatCountdown(milliseconds) {
 }
 
 /**
- * Time In opens 30 minutes before the published duty start and stays available
+ * Time In opens 15 minutes before the published duty start and stays available
  * afterwards. The window is anchored to Philippine Standard Time (UTC+8), so
  * the comparison is correct even when the device uses another time zone.
  */

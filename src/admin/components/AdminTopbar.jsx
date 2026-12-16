@@ -6,10 +6,13 @@ import {
   ChevronDown,
   CircleAlert,
   ExternalLink,
+  LogOut,
   Menu,
+  Moon,
   Search,
   Settings,
   ShieldCheck,
+  Sun,
   UserCog,
   X,
 } from 'lucide-react'
@@ -18,6 +21,7 @@ import { ROLE_DEFINITIONS } from '../adminData'
 import { dateKey, formatDateMedium, formatTime } from '../../utils/format'
 import Avatar from './Avatar'
 import { getAdminPageMeta } from './adminNav'
+import { useTheme } from '../../context/ThemeContext'
 import { useToast } from '../../context/ToastContext'
 
 function notificationTime(iso) {
@@ -30,6 +34,7 @@ export default function AdminTopbar({ onOpenNav }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const { isDark, toggleTheme } = useTheme()
   const {
     currentUser,
     role,
@@ -39,6 +44,7 @@ export default function AdminTopbar({ onOpenNav }) {
     unreadCount,
     markNotificationRead,
     markAllNotificationsRead,
+    logout,
   } = useAdmin()
   const meta = getAdminPageMeta(pathname)
   const PageIcon = meta.icon
@@ -110,6 +116,13 @@ export default function AdminTopbar({ onOpenNav }) {
     toast(`Now viewing as ${ROLE_DEFINITIONS[nextRole].label}.`, 'success')
   }
 
+  const handleSignOut = () => {
+    setProfileOpen(false)
+    logout()
+    toast('Signed out of the dashboard.', 'default')
+    navigate('/admin/login', { replace: true })
+  }
+
   const handleNotification = (notification) => {
     markNotificationRead(notification.id)
     setNotifOpen(false)
@@ -177,6 +190,16 @@ export default function AdminTopbar({ onOpenNav }) {
             View-only
           </span>
         )}
+
+        <button
+          type="button"
+          className="adm-icon-btn adm-theme-toggle"
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          onClick={toggleTheme}
+        >
+          {isDark ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+        </button>
 
         <div className="adm-popover-wrap" ref={notifRef}>
           <button
@@ -276,7 +299,7 @@ export default function AdminTopbar({ onOpenNav }) {
 
               <div className="adm-popover__section">
                 <p className="adm-popover__label">
-                  <UserCog size={13} aria-hidden="true" /> Preview role
+                  <UserCog size={13} aria-hidden="true" /> Switch role
                 </p>
                 {Object.values(ROLE_DEFINITIONS).map((roleOption) => (
                   <button
@@ -303,6 +326,10 @@ export default function AdminTopbar({ onOpenNav }) {
                   <ExternalLink size={16} aria-hidden="true" />
                   Open student app
                 </Link>
+                <button type="button" className="adm-menu-link" onClick={handleSignOut}>
+                  <LogOut size={16} aria-hidden="true" />
+                  Sign out
+                </button>
               </div>
             </div>
           )}

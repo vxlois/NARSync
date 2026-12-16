@@ -1,74 +1,71 @@
-import { CheckCircle2, ScanFace, UserRound } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { formatClock } from '../utils/format'
+import { useEffect } from 'react'
+import { CameraOff, Loader2, UserRound } from 'lucide-react'
+import Button from './ui/Button'
 
 /**
- * Simulated camera preview for individual attendance photos. The photo is
- * matched against the student's registered facial data before submission.
+ * Oval live front-camera preview for individual attendance photos. Only the
+ * oval is visible; the preview stays clean with no timestamp burned in.
  */
 export default function IndividualCameraPreview({
-  captured = false,
-  capturedAt = null,
-  studentName = '',
+  tone = 'looking',
+  videoRef = null,
+  stream = null,
+  cameraState = 'ready',
+  onRetry,
 }) {
-  const [now, setNow] = useState(() => new Date().toISOString())
+  const cameraBlocked =
+    cameraState === 'denied' ||
+    cameraState === 'unavailable' ||
+    cameraState === 'unsupported'
 
   useEffect(() => {
-    if (captured) return undefined
-    const timer = window.setInterval(() => setNow(new Date().toISOString()), 1000)
-    return () => window.clearInterval(timer)
-  }, [captured])
-
-  const clock = captured && capturedAt ? capturedAt : now
+    const video = videoRef?.current
+    if (!video || !stream || cameraState !== 'ready') return undefined
+    if (Reflect.get(video, 'srcObject') !== stream) {
+      Reflect.set(video, 'srcObject', stream)
+    }
+    const played = video.play()
+    if (played && typeof played.catch === 'function') played.catch(() => {})
+    return () => {
+      if (Reflect.get(video, 'srcObject') === stream) {
+        Reflect.set(video, 'srcObject', null)
+      }
+    }
+  }, [cameraState, stream, videoRef])
 
   return (
-    <div className={`camera-preview ${captured ? 'is-captured' : ''}`.trim()}>
-      <div className="camera-preview__top">
-        <span className="camera-preview__demo">
-          <span className="camera-preview__dot" aria-hidden="true" />
-          Camera preview
-        </span>
-        <span className="camera-preview__clock">{formatClock(clock)}</span>
-      </div>
-
-      <div className="camera-preview__stage">
-        <span className="camera-corner camera-corner--tl" aria-hidden="true" />
-        <span className="camera-corner camera-corner--tr" aria-hidden="true" />
-        <span className="camera-corner camera-corner--bl" aria-hidden="true" />
-        <span className="camera-corner camera-corner--br" aria-hidden="true" />
-        <span className="camera-preview__grid" aria-hidden="true" />
-
-        <div className="individual-silhouette" aria-hidden="true">
-          <span className="individual-silhouette__ring" />
-          <UserRound size={92} strokeWidth={1.1} />
+    <div className={`camera-oval is-${tone}`.trim()}>
+      {cameraState === 'ready' ? (
+        <video
+          ref={videoRef}
+          className="camera-oval__video"
+          autoPlay
+          muted
+          playsInline
+          aria-label="Live front camera preview"
+        />
+      ) : cameraState === 'requesting' ? (
+        <div className="camera-oval__message" role="status">
+          <Loader2 className="spinner" size={26} aria-hidden="true" />
+          <strong>Starting camera…</strong>
         </div>
-
-        <p className="camera-preview__guide">
-          {captured
-            ? 'Your photo is ready'
-            : 'Position your face inside the frame'}
-        </p>
-
-        {!captured && studentName && (
-          <p className="camera-preview__identity">
-            <ScanFace size={13} aria-hidden="true" />
-            Matching against {studentName}&apos;s registered face
-          </p>
-        )}
-
-        {captured && (
-          <div className="camera-preview__captured" role="status">
-            <CheckCircle2 size={22} aria-hidden="true" />
-            <span>Photo captured</span>
-            <small>Individual photo · Face matched</small>
+      ) : cameraBlocked ? (
+        <div className="camera-oval__message" role="alert">
+          <CameraOff size={30} strokeWidth={1.5} aria-hidden="true" />
+          <strong>Camera access needed</strong>
+          <p>Allow camera access in your browser, then try again.</p>
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <>
+          <span className="camera-oval__feed" aria-hidden="true" />
+          <div className="individual-silhouette" aria-hidden="true">
+            <UserRound size={84} strokeWidth={1.1} />
           </div>
-        )}
-      </div>
-
-      <div className="camera-preview__bottom">
-        <span>Individual photo evidence</span>
-        <span>Registered facial data</span>
-      </div>
+        </>
+      )}
     </div>
   )
 }

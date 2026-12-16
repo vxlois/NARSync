@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, Clock3, Lock, LogIn, LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
-import { formatCountdown, getTimeInAccess, getTimeOutAccess } from '../utils/attendance'
+import { formatCountdown, getTimeInAccess, getTimeOutAccess, TIME_IN_EARLY_MINUTES } from '../utils/attendance'
 import { formatTime } from '../utils/format'
 
 function ActionCard({ title, icon: Icon, disabled, hint, onClick, tone }) {
@@ -162,8 +162,8 @@ export default function AttendanceActions({
           <Clock3 size={13} aria-hidden="true" />
           {timeInAccess.hasSchedule ? (
             <>
-              Time In opens at <strong>{timeInAccess.label}</strong>, 30 minutes
-              before duty.
+              Time In opens at <strong>{timeInAccess.label}</strong>,{' '}
+              {TIME_IN_EARLY_MINUTES} minutes before duty.
             </>
           ) : (
             <>Time In opens once your schedule is published.</>

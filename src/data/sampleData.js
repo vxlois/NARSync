@@ -1,9 +1,7 @@
 import { dateKey, philippinesDateKey } from '../utils/format'
 
-/**
- * Local credentials. There is no authentication server in this phase.
- */
-export const DEMO_CREDENTIALS = {
+/** Student account used by the local sample data layer. */
+export const SAMPLE_CREDENTIALS = {
   studentId: '2023-80007-12309',
   password: 'narsync',
 }
@@ -15,18 +13,38 @@ export const JBDAPH_NAME =
   'Josefina Belmonte Duran Albay Provincial Hospital (JBDAPH)'
 export const ZIGA_HOSPITAL_NAME = 'Dr. Lorenzo P. Ziga Memorial District Hospital'
 
-export const simulatedLocation = {
+export const defaultLocation = {
   name: JBDAPH_NAME,
   address: 'Barangay Tuburan, Ligao City, Albay',
   coords: { lat: 13.2404, lng: 123.5355 },
   accuracy: 12,
 }
 
+/**
+ * Saved GPS pins and check-in radii for the duty facilities. These mirror the
+ * clinical locations configured by the RLE coordinator in the admin dashboard
+ * so student geofence checks use the same source of truth.
+ */
+export const FACILITY_LOCATIONS = {
+  [JBDAPH_NAME]: {
+    coords: { lat: 13.2404, lng: 123.5355 },
+    radius: 120,
+  },
+  [ZIGA_HOSPITAL_NAME]: {
+    coords: { lat: 13.3586, lng: 123.7337 },
+    radius: 120,
+  },
+  'BU Polangui Clinical Skills Lab': {
+    coords: { lat: 13.2911, lng: 123.492 },
+    radius: 75,
+  },
+}
+
 const dutyDate = philippinesDateKey()
 
 /**
- * Group rosters shown on the attendance details page. Names are fictional demo
- * data and only used to let students see who else is assigned to their group.
+ * Group rosters shown on the attendance details page. Sample names let
+ * students see who else is assigned to their group.
  */
 const GROUP_MEMBERS = {
   'rle-01': [
@@ -137,8 +155,8 @@ const assignedGroups = RLE_GROUPS.filter((group) =>
 const assignedGroup =
   assignedGroups.find((group) => group.id === STUDENT_GROUP_ID) ?? assignedGroups[0]
 
-export const mockStudent = {
-  id: DEMO_CREDENTIALS.studentId,
+export const sampleStudent = {
+  id: SAMPLE_CREDENTIALS.studentId,
   name: 'Lois Lain S. Alcantara',
   initials: 'LA',
   email: 'llsa2023-8007-12309@bicol-u.edu.ph',
@@ -177,15 +195,27 @@ export const mockStudent = {
 }
 
 export function getAssignedGroup(groupId) {
-  return mockStudent.groups.find((group) => group.id === groupId) ?? null
+  return sampleStudent.groups.find((group) => group.id === groupId) ?? null
+}
+
+export function getLocationShortName(name) {
+  const match = String(name || '').match(/\(([^()]+)\)\s*$/)
+  if (match) return match[1]
+  return String(name || '')
+    .replace(/^Dr\.\s+/i, '')
+    .replace(/\s+(Memorial\s+)?(District\s+)?Hospital$/i, '')
 }
 
 export function getGroupLocation(group) {
+  const name = group?.session?.facility || defaultLocation.name
+  const facility = FACILITY_LOCATIONS[name]
   return {
-    name: group?.session?.facility || simulatedLocation.name,
-    address: group?.session?.address || simulatedLocation.address,
-    coords: { ...simulatedLocation.coords },
-    accuracy: simulatedLocation.accuracy,
+    name,
+    shortName: getLocationShortName(name),
+    address: group?.session?.address || defaultLocation.address,
+    coords: { ...(facility?.coords ?? defaultLocation.coords) },
+    radius: facility?.radius ?? null,
+    accuracy: defaultLocation.accuracy,
   }
 }
 
@@ -193,32 +223,9 @@ export const FACE_VIEWS = [
   {
     id: 'front',
     label: 'Front',
-    instruction: 'Look straight into the camera with a neutral expression.',
-    hint: 'Center your face inside the guide.',
-  },
-  {
-    id: 'left',
-    label: 'Left',
-    instruction: 'Slowly turn your head to your left.',
-    hint: 'Keep your shoulders facing forward.',
-  },
-  {
-    id: 'right',
-    label: 'Right',
-    instruction: 'Slowly turn your head to your right.',
-    hint: 'Keep your face inside the guide.',
-  },
-  {
-    id: 'up',
-    label: 'Up',
-    instruction: 'Tilt your head slightly upward.',
-    hint: 'Keep your eyes on the camera.',
-  },
-  {
-    id: 'down',
-    label: 'Down',
-    instruction: 'Tilt your head slightly downward.',
-    hint: 'Do not cover your face.',
+    instruction:
+      'Face the camera directly with a neutral expression and your whole face visible.',
+    hint: 'Center your face inside the guide and keep your eyes on the camera.',
   },
 ]
 
@@ -245,12 +252,11 @@ function at(daysAgo, hours, minutes) {
 function evidence(daysAgo, hours, minutes) {
   return {
     at: at(daysAgo, hours, minutes),
-    locationName: simulatedLocation.name,
-    address: simulatedLocation.address,
-    coords: { ...simulatedLocation.coords },
-    accuracy: simulatedLocation.accuracy,
+    locationName: defaultLocation.name,
+    address: defaultLocation.address,
+    coords: { ...defaultLocation.coords },
+    accuracy: defaultLocation.accuracy,
     available: true,
-    simulated: true,
     photoLabel: 'Individual photo',
   }
 }
@@ -260,12 +266,12 @@ function historyRecord({ daysAgo, timeIn, timeOut, note }) {
   return {
     id: `att-${date}`,
     date,
-    groupId: mockStudent.group.id,
+    groupId: sampleStudent.group.id,
     duty: {
-      group: mockStudent.group.name,
-      clinicalArea: mockStudent.duty.clinicalArea,
-      facility: mockStudent.duty.facility,
-      shift: mockStudent.duty.shift,
+      group: sampleStudent.group.name,
+      clinicalArea: sampleStudent.duty.clinicalArea,
+      facility: sampleStudent.duty.facility,
+      shift: sampleStudent.duty.shift,
     },
     timeIn: timeIn ? evidence(daysAgo, timeIn[0], timeIn[1]) : null,
     timeOut: timeOut ? evidence(daysAgo, timeOut[0], timeOut[1]) : null,
@@ -299,7 +305,7 @@ function completedGroupRecord(group, daysAgo) {
   }
 }
 
-/** Initial history. Records only live in React state. */
+/** Initial attendance history for the sample student. */
 export function buildInitialRecords() {
   const completedGroup = assignedGroups.find((group) => group.id === 'rle-02')
   const records = [

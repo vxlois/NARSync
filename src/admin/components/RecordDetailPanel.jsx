@@ -106,7 +106,7 @@ export default function RecordDetailPanel({ record }) {
         <div className="adm-evidence">
           <div className="adm-evidence__photo" aria-hidden="true">
             <ScanFace size={28} />
-            <span>Demo individual photo</span>
+            <span>Individual photo</span>
           </div>
           <div className="adm-detail-list adm-detail-list--compact">
             <div>
@@ -123,7 +123,7 @@ export default function RecordDetailPanel({ record }) {
             </div>
           </div>
         </div>
-        <p className="adm-fineprint">Demo data.</p>
+        <p className="adm-fineprint">Sample attendance record.</p>
       </section>
     </div>
   )

@@ -6,11 +6,12 @@
   --violet-200: #d8cdfc;
   --violet-100: #e9e2ff;
   --violet-050: #f3efff;
+  --violet-ink: var(--violet-900);
   --white: #ffffff;
   --ink: #111111;
   --ink-soft: #3c3748;
   --muted: #6f697e;
-  --muted-soft: #8c8698;
+  --muted-soft: #746e82;
   --bg: #f7f6fa;
   --surface: #ffffff;
   --surface-muted: #fbfafd;
@@ -18,11 +19,17 @@
   --border-strong: #dcd7e6;
   --success: #157347;
   --success-bg: #e8f6ee;
+  --success-border: #ccebdd;
   --warning: #975a00;
   --warning-bg: #fff3df;
+  --warning-border: #f1dab6;
   --danger: #b42318;
   --danger-bg: #fdeceb;
   --desk: #ece9f3;
+  --camera-surface: #171221;
+  --camera-stage: #20192f;
+  --camera-overlay: rgba(23, 18, 33, 0.72);
+  --tap-size: 48px;
   --radius-xl: 26px;
   --radius-lg: 20px;
   --radius-md: 15px;
@@ -31,6 +38,34 @@
   --shadow-card: 0 10px 28px -18px rgba(48, 32, 92, 0.24);
   --font: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --nav-height: 66px;
+}
+
+:root[data-theme='dark'] {
+  --violet-700: #b7a4ff;
+  --violet-200: #3b3159;
+  --violet-100: #2c2444;
+  --violet-050: #1e1830;
+  --violet-ink: #e4dcff;
+  --ink: #f2eff9;
+  --ink-soft: #d6cfe6;
+  --muted: #a9a2bd;
+  --muted-soft: #958eab;
+  --bg: #120e1d;
+  --surface: #1b1629;
+  --surface-muted: #221c33;
+  --border: #2e2742;
+  --border-strong: #3d3457;
+  --success: #7fe3b0;
+  --success-bg: #12291f;
+  --success-border: #1f4a36;
+  --warning: #f5c579;
+  --warning-bg: #2b2112;
+  --warning-border: #4a381c;
+  --danger: #ff9e96;
+  --danger-bg: #2d1718;
+  --desk: #0c0914;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 10px 28px -18px rgba(0, 0, 0, 0.7);
 }
 
 *,
@@ -116,7 +151,7 @@ svg {
 
 ::selection {
   background: var(--violet-100);
-  color: var(--violet-900);
+  color: var(--violet-ink);
 }
 
 .sr-only {
@@ -239,7 +274,7 @@ svg {
 }
 
 .section__link:hover {
-  color: var(--violet-900);
+  color: var(--violet-ink);
 }
 
 .stack {
@@ -354,6 +389,13 @@ svg {
     box-shadow:
       0 40px 90px -35px rgba(48, 32, 92, 0.5),
       0 0 0 5px rgba(255, 255, 255, 0.35);
+  }
+
+  :root[data-theme='dark'] .app {
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow:
+      0 40px 90px -35px rgba(0, 0, 0, 0.85),
+      0 0 0 5px rgba(255, 255, 255, 0.05);
   }
 }
 

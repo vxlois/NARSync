@@ -5,7 +5,7 @@ import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import Skeleton from '../components/ui/Skeleton'
 import { useApp } from '../context/AppContext'
-import { getRecordStatus, matchesStatusFilter, statusMeta } from '../utils/attendance'
+import { matchesStatusFilter, statusMeta } from '../utils/attendance'
 import {
   dateKey,
   formatDateLong,
@@ -116,22 +116,6 @@ export default function HistoryPage() {
     [monthFilter, records],
   )
 
-  const counts = useMemo(() => {
-    const initial = {
-      all: monthRecords.length,
-      present: 0,
-      late: 0,
-      incomplete: 0,
-      absent: 0,
-    }
-    return monthRecords.reduce((totals, record) => {
-      const status = getRecordStatus(record)
-      const key = status === 'in_progress' ? 'incomplete' : status
-      if (totals[key] !== undefined) totals[key] += 1
-      return totals
-    }, initial)
-  }, [monthRecords])
-
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return monthRecords.filter((record) => {
@@ -229,7 +213,6 @@ export default function HistoryPage() {
               aria-pressed={statusFilter === filter.id}
             >
               {filter.label}
-              <span className="chip__count">{counts[filter.id]}</span>
             </button>
           ))}
         </div>

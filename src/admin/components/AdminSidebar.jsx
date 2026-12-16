@@ -17,12 +17,11 @@ export default function AdminSidebar({ open, onClose }) {
       />
       <aside className={`adm-sidebar ${open ? 'is-open' : ''}`} aria-label="Admin navigation">
         <div className="adm-brand">
-          <span className="adm-brand__mark" aria-hidden="true">
-            N
-          </span>
-          <span className="adm-brand__copy">
-            <strong>NARSync</strong>
-          </span>
+          <img
+            src="/narsync-logo-straight-dark.svg"
+            alt="NARSync"
+            className="adm-brand__logo"
+          />
         </div>
 
         <div className="adm-sidebar__hero">

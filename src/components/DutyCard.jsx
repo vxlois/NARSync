@@ -1,4 +1,5 @@
-import { CalendarDays, Check, ChevronRight, Clock3, LogIn, LogOut, MapPin } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CalendarDays, Check, ChevronRight, Clock3, LogIn, LogOut, MapPin, ScanFace } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import {
@@ -36,13 +37,14 @@ function formatDutyDuration(timeIn, timeOut) {
 
 export default function DutyCard({ link = true, className = '', compact = false }) {
   const navigate = useNavigate()
-  const { student, todayRecord } = useApp()
+  const { student, todayRecord, faceCompleted } = useApp()
   const { duty, group } = student
   const scheduleGroup =
     student.groups.find((item) => item.id === group.id) ??
     { session: { date: duty.date, shift: duty.shift } }
-  const timeInAccess = getTimeInAccess(scheduleGroup)
-  const timeOutAccess = getTimeOutAccess(scheduleGroup)
+  const [now, setNow] = useState(() => Date.now())
+  const timeInAccess = getTimeInAccess(scheduleGroup, now)
+  const timeOutAccess = getTimeOutAccess(scheduleGroup, now)
 
   const status = todayRecord?.timeOut
     ? 'completed'
@@ -50,8 +52,22 @@ export default function DutyCard({ link = true, className = '', compact = false 
       ? 'onDuty'
       : 'upcoming'
   const statusMeta = STATUS_META[status]
+  const needsFaceRegistration = !faceCompleted
+  const waitingForTimeIn =
+    status === 'upcoming' && timeInAccess.hasSchedule && !timeInAccess.isOpen
+  const waitingForTimeOut =
+    status === 'onDuty' && timeOutAccess.hasSchedule && !timeOutAccess.isOpen
+
+  useEffect(() => {
+    if (!waitingForTimeIn && !waitingForTimeOut) return undefined
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [waitingForTimeIn, waitingForTimeOut])
 
   const actionHint = (() => {
+    if (needsFaceRegistration) {
+      return 'Complete facial registration to unlock Time In and Time Out.'
+    }
     if (status === 'onDuty') {
       return timeOutAccess.isOpen
         ? 'Available now'
@@ -65,13 +81,37 @@ export default function DutyCard({ link = true, className = '', compact = false 
       : `Opens at ${timeInAccess.label}`
   })()
 
+  const actionLabel = needsFaceRegistration
+    ? 'Register Face'
+    : status === 'onDuty'
+      ? 'Time out'
+      : 'Time in'
+
+  const actionIcon = needsFaceRegistration
+    ? ScanFace
+    : status === 'onDuty'
+      ? LogOut
+      : LogIn
+
   const subtitle = (() => {
     if (status === 'completed') {
       return formatDutyDuration(todayRecord.timeIn.at, todayRecord.timeOut.at)
     }
     if (status === 'onDuty') return `Timed in ${formatTime(todayRecord.timeIn.at)}`
-    return `Call time ${duty.callTime}`
+    return ''
   })()
+
+  const handleAttendanceAction = () => {
+    // Facial registration happens once during onboarding. Every Time In or
+    // Time Out after that opens the camera for facial verification instead.
+    if (needsFaceRegistration) {
+      navigate('/face-registration')
+      return
+    }
+
+    const type = status === 'onDuty' ? 'time-out' : 'time-in'
+    navigate(`/attendance/${type}/capture?group=${encodeURIComponent(group.id)}`)
+  }
 
   return (
     <section
@@ -115,7 +155,7 @@ export default function DutyCard({ link = true, className = '', compact = false 
         </span>
       </div>
 
-      <p className="duty-card__subtitle">{subtitle}</p>
+      {subtitle && <p className="duty-card__subtitle">{subtitle}</p>}
 
       {status === 'completed' ? (
         <p className="duty-card__recorded">
@@ -127,10 +167,10 @@ export default function DutyCard({ link = true, className = '', compact = false 
           <Button
             block
             className="duty-card__action-button"
-            icon={status === 'onDuty' ? LogOut : LogIn}
-            onClick={() => navigate('/attendance')}
+            icon={actionIcon}
+            onClick={handleAttendanceAction}
           >
-            {status === 'onDuty' ? 'Time out' : 'Time in'}
+            {actionLabel}
           </Button>
           <p className="duty-card__hint">{actionHint}</p>
         </div>

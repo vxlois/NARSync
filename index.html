@@ -2,12 +2,47 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link
+      id="app-favicon"
+      rel="icon"
+      type="image/svg+xml"
+      href="/narsync-icon-straight-light.svg"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#30205C" />
+    <script>
+      (function () {
+        try {
+          var key = 'narsync.theme.v1'
+          var stored = window.localStorage.getItem(key)
+          var theme =
+            stored === 'light' || stored === 'dark'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+          var root = document.documentElement
+          root.dataset.theme = theme
+          root.style.colorScheme = theme
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#110E1A' : '#30205C')
+          var icon = document.getElementById('app-favicon')
+          if (icon) {
+            icon.setAttribute(
+              'href',
+              theme === 'dark'
+                ? '/narsync-icon-straight.svg'
+                : '/narsync-icon-straight-light.svg',
+            )
+          }
+        } catch (error) {
+          // Default to the light theme stylesheet when storage is unavailable.
+        }
+      })()
+    </script>
     <meta
       name="description"
-      content="NARSync student mobile app for RLE attendance monitoring at Bicol University Polangui."
+      content="NARSync attendance monitoring for the Related Learning Experience of nursing students at Bicol University Polangui."
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

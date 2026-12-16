@@ -1,11 +1,12 @@
 import { ChevronRight, ScanFace } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { FACE_VIEWS } from '../data/sampleData'
 import Badge from './ui/Badge'
 
 export default function FaceStatusCard() {
   const { faceCompleted, faceCapturedCount } = useApp()
-  const total = 5
+  const total = FACE_VIEWS.length
   const status = faceCompleted ? 'Complete' : faceCapturedCount > 0 ? 'In progress' : 'Not started'
 
   return (
@@ -16,7 +17,11 @@ export default function FaceStatusCard() {
       <span className="face-status__text">
         <span className="face-status__title">Facial registration</span>
         <span className="face-status__sub">
-          {faceCapturedCount} of {total} guided views captured
+          {faceCompleted
+            ? 'Frontal image on file'
+            : faceCapturedCount === total
+              ? 'Frontal image captured'
+              : 'Frontal image not captured yet'}
         </span>
         <span className="face-status__progress" aria-hidden="true">
           <span style={{ width: `${(faceCapturedCount / total) * 100}%` }} />

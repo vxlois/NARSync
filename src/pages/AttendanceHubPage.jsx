@@ -5,7 +5,7 @@ import RecordCard from '../components/RecordCard'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { useApp } from '../context/AppContext'
-import { getAttendanceSnapshot, getTimeInAccess } from '../utils/attendance'
+import { getAttendanceSnapshot, getTimeInAccess, TIME_IN_EARLY_MINUTES } from '../utils/attendance'
 
 const STEPS = [
   { id: 1, title: 'Register face' },
@@ -64,7 +64,7 @@ export default function AttendanceHubPage() {
   const stepMeta = {
     1: 'Required once',
     2: hasValidSchedule
-      ? `Opens ${timeInAccess.label}, 30 minutes before duty`
+      ? `Opens ${timeInAccess.label}, ${TIME_IN_EARLY_MINUTES} minutes before duty`
       : 'Waiting for your duty schedule',
     3: hasTimedOut
       ? 'Time out recorded'

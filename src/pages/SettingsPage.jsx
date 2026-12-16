@@ -5,13 +5,16 @@ import {
   ChevronRight,
   Info,
   LogOut,
+  Moon,
   Navigation,
   RotateCcw,
   Smartphone,
+  Sun,
 } from 'lucide-react'
 import PageHeader from '../components/PageHeader'
 import { ConfirmSheet } from '../components/ui/Sheet'
 import { useApp } from '../context/AppContext'
+import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 
 function ToggleRow({ icon: Icon, title, description, checked, onChange, label }) {
@@ -39,12 +42,13 @@ function ToggleRow({ icon: Icon, title, description, checked, onChange, label })
 export default function SettingsPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const { settings, updateSetting, resetDemoData, logout } = useApp()
+  const { isDark, toggleTheme } = useTheme()
+  const { settings, updateSetting, resetSampleData, logout } = useApp()
   const [resetOpen, setResetOpen] = useState(false)
   const [signOutOpen, setSignOutOpen] = useState(false)
 
   const handleReset = () => {
-    resetDemoData()
+    resetSampleData()
     setResetOpen(false)
     toast('Data reset to the starting state.', 'success')
   }
@@ -64,6 +68,19 @@ export default function SettingsPage() {
         backTo="/profile"
         backLabel="Back to profile"
       />
+
+      <section className="settings-group">
+        <h2 className="profile-section-title">Appearance</h2>
+        <div className="settings-card">
+          <ToggleRow
+            icon={isDark ? Moon : Sun}
+            title="Dark mode"
+            description="Use a darker color palette across the app."
+            checked={isDark}
+            onChange={() => toggleTheme()}
+          />
+        </div>
+      </section>
 
       <section className="settings-group">
         <h2 className="profile-section-title">Attendance</h2>
@@ -106,7 +123,7 @@ export default function SettingsPage() {
             <span className="setting-row__text">
               <span className="setting-row__title">Reset Data</span>
               <span className="setting-row__sub">
-                Clear facial views, attendance submissions, and preferences.
+                Clear attendance submissions and preferences. Facial registration is kept.
               </span>
             </span>
             <ChevronRight size={17} className="profile-link__chevron" aria-hidden="true" />
@@ -132,7 +149,16 @@ export default function SettingsPage() {
         <h2 className="profile-section-title">About</h2>
         <div className="about-card">
           <div className="about-card__top">
-            <span className="about-card__mark" aria-hidden="true">N</span>
+            <img
+              src={
+                isDark
+                  ? '/narsync-icon-straight.svg'
+                  : '/narsync-icon-straight-light.svg'
+              }
+              alt=""
+              aria-hidden="true"
+              className="about-card__logo"
+            />
             <div>
               <h2>NARSync student app</h2>
               <p>RLE attendance monitoring</p>
@@ -150,7 +176,7 @@ export default function SettingsPage() {
         onClose={() => setResetOpen(false)}
         onConfirm={handleReset}
         title="Reset all data?"
-        description="This clears the facial registration views, all attendance submissions made in this session, and your attendance preferences. Your sign-in remains active."
+        description="This clears all attendance submissions made in this session and your attendance preferences. Your facial registration and sign-in remain active."
         confirmLabel="Reset Data"
         tone="danger"
         icon={RotateCcw}

@@ -70,6 +70,11 @@ export function formatDateMedium(input) {
   return `${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${date.getFullYear()}`
 }
 
+export function formatDateMediumWeekday(input) {
+  const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
+  return `${WEEKDAYS[date.getDay()].slice(0, 3)}, ${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${date.getFullYear()}`
+}
+
 export function formatDayParts(input) {
   const date = typeof input === 'string' && input.length === 10 ? parseDateKey(input) : new Date(input)
   return {
@@ -92,6 +97,15 @@ export function formatTime(iso) {
 export function formatTimestamp(iso) {
   if (!iso) return '—'
   return `${formatDateMedium(iso)} · ${formatTime(iso)}`
+}
+
+/** Elapsed duration as HH:MM:SS for live timers. */
+export function formatTimer(milliseconds) {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  return [hours, minutes, seconds].map((value) => pad(value)).join(':')
 }
 
 export function formatClock(iso) {

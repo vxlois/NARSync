@@ -1,24 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  Camera,
-  CheckCircle2,
+  AlertTriangle,
   Loader2,
   Lock,
-  MapPin,
-  RotateCcw,
-  ScanFace,
-  ShieldCheck,
+  RefreshCw,
 } from 'lucide-react'
-import IndividualCameraPreview from '../components/IndividualCameraPreview'
+import AttendanceProgress from '../components/AttendanceProgress'
+import FaceCamera from '../components/FaceCamera'
 import PageHeader from '../components/PageHeader'
-import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import { useApp } from '../context/AppContext'
-import { useToast } from '../context/ToastContext'
-import { getGroupLocation } from '../data/mockData'
-import { formatCountdown, getTimeInAccess, getTimeOutAccess } from '../utils/attendance'
+import { getGroupLocation } from '../data/sampleData'
+import useFrontCamera from '../hooks/useFrontCamera'
+import { formatCountdown, getTimeInAccess, getTimeOutAccess, TIME_IN_EARLY_MINUTES } from '../utils/attendance'
+import { createCaptureSnapshot } from '../utils/capturePhoto'
+import { evaluateGeofence, formatDistance } from '../utils/geo'
+import { getCurrentPosition, locationErrorMessage } from '../utils/geolocation'
 
 const VALID_TYPES = ['time-in', 'time-out']
 
@@ -26,45 +25,46 @@ export default function CapturePage() {
   const { type } = useParams()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const { toast } = useToast()
   const { student, getTodayRecord, setDraft, faceCompleted } = useApp()
 
-  const [captured, setCaptured] = useState(false)
-  const [capturedAt, setCapturedAt] = useState(null)
   const [capturing, setCapturing] = useState(false)
+  const faceCameraRef = useRef(null)
   const [locationState, setLocationState] = useState('loading')
+  const [locationReading, setLocationReading] = useState(null)
+  const [locationError, setLocationError] = useState('')
+  const [locationAttempt, setLocationAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
-  const captureTimer = useRef(null)
 
   const isValidType = VALID_TYPES.includes(type)
   const isTimeOut = type === 'time-out'
+  const typeLabel = isTimeOut ? 'Time out' : 'Time in'
   const groupId = searchParams.get('group') || student.group.id
   const group = student.groups.find((item) => item.id === groupId) ?? null
   const groupRecord = group ? getTodayRecord(group.id) : null
   const alreadyTimedIn = Boolean(groupRecord?.timeIn)
   const alreadyTimedOut = Boolean(groupRecord?.timeOut)
   const hasValidSchedule = Boolean(group?.session?.valid)
-  const retrievedLocation = group ? getGroupLocation(group) : null
+  const retrievedLocation = useMemo(
+    () => (group ? getGroupLocation(group) : null),
+    [group],
+  )
   const attendancePath = '/attendance'
   const timeInAccess = getTimeInAccess(group, now)
   const timeOutAccess = getTimeOutAccess(group, now)
-
-  useEffect(() => {
-    return () => {
-      if (captureTimer.current) window.clearTimeout(captureTimer.current)
-    }
-  }, [])
+  const locationWarning = [
+    'outside',
+    'denied',
+    'unavailable',
+    'timeout',
+    'unsupported',
+    'invalid',
+    'unverified',
+  ].includes(locationState)
 
   useEffect(() => {
     if (!isValidType) return undefined
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [isValidType])
-
-  useEffect(() => {
-    if (!isValidType) return undefined
-    const timer = window.setTimeout(() => setLocationState('ready'), 1100)
-    return () => window.clearTimeout(timer)
   }, [isValidType])
 
   const blockedReason = (() => {
@@ -107,14 +107,13 @@ export default function CapturePage() {
     if (type === 'time-in' && !timeInAccess.hasSchedule) {
       return {
         title: 'Your duty time is not set yet',
-        description:
-          'Time In opens 30 minutes before your duty starts. Please check your schedule.',
+        description: `Time In opens ${TIME_IN_EARLY_MINUTES} minutes before your duty starts. Please check your schedule.`,
       }
     }
     if (type === 'time-in' && !timeInAccess.isOpen) {
       return {
         title: 'Time In is not open yet',
-        description: `Time In opens at ${timeInAccess.label}, 30 minutes before your ${timeInAccess.startLabel} duty. It opens in ${formatCountdown(
+        description: `Time In opens at ${timeInAccess.label}, ${TIME_IN_EARLY_MINUTES} minutes before your ${timeInAccess.startLabel} duty. It opens in ${formatCountdown(
           timeInAccess.remainingMs,
         )}.`,
       }
@@ -149,27 +148,60 @@ export default function CapturePage() {
     }
     return null
   })()
+  const cameraBlocked = Boolean(blockedReason)
+  const locationLoading = locationState === 'loading'
+
+  useEffect(() => {
+    if (cameraBlocked) return undefined
+    let cancelled = false
+
+    getCurrentPosition()
+      .then((position) => {
+        if (cancelled) return
+        const geofence = evaluateGeofence(position, retrievedLocation)
+        setLocationReading({ ...position, geofence })
+        if (!geofence.verified) {
+          setLocationState('unverified')
+          return
+        }
+        setLocationState(geofence.inside ? 'inside' : 'outside')
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setLocationError(locationErrorMessage(error))
+        setLocationState(error?.code || 'unavailable')
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [cameraBlocked, retrievedLocation, locationAttempt])
+
+  const {
+    videoRef,
+    state: cameraState,
+    retry: retryCamera,
+  } = useFrontCamera({ enabled: !cameraBlocked })
+
+  const cameraReady = cameraState === 'ready'
+
+  const handleRefreshLocation = () => {
+    if (locationLoading) return
+    setLocationError('')
+    setLocationReading(null)
+    setLocationState('loading')
+    setLocationAttempt((attempt) => attempt + 1)
+  }
 
   const handleCapture = () => {
-    if (capturing || blockedReason) return
+    if (capturing || blockedReason || locationLoading || !cameraReady) return
+    if (!faceCameraRef.current?.requestCapture()) return
+    const video = videoRef.current
+    if (!video || video.readyState < 2 || !video.videoWidth) return
     setCapturing(true)
-    captureTimer.current = window.setTimeout(() => {
-      setCapturedAt(new Date().toISOString())
-      setCaptured(true)
-      setCapturing(false)
-      toast('Photo captured and matched to your registered face.', 'success')
-    }, 650)
-  }
 
-  const handleRetake = () => {
-    setCaptured(false)
-    setCapturedAt(null)
-  }
-
-  const handleContinue = () => {
-    if (!captured || !capturedAt || locationState === 'loading') return
-    const available = locationState === 'ready'
-
+    const available = Boolean(locationReading)
+    const geofence = locationReading?.geofence ?? null
     setDraft({
       type,
       groupId: group.id,
@@ -177,25 +209,70 @@ export default function CapturePage() {
       studentId: student.id,
       studentName: student.name,
       faceVerified: true,
-      capturedAt,
+      capturedAt: new Date().toISOString(),
+      image: createCaptureSnapshot(video),
       method: 'Camera capture',
       locationAvailable: available,
+      locationVerified: Boolean(geofence?.verified),
+      withinGeofence: Boolean(geofence?.inside),
+      distanceToFacility: geofence?.distance ?? null,
+      locationRadius: geofence?.radius ?? retrievedLocation?.radius ?? null,
+      locationError: available ? '' : locationError,
       locationName: available ? retrievedLocation.name : 'Location unavailable',
+      locationShortName: available
+        ? retrievedLocation.shortName
+        : 'Location unavailable',
       address: available
         ? retrievedLocation.address
         : 'No location was retrieved.',
-      coords: available ? { ...retrievedLocation.coords } : null,
-      accuracy: available ? retrievedLocation.accuracy : null,
+      coords: available ? { ...locationReading.coords } : null,
+      accuracy: available ? locationReading.accuracy : null,
     })
 
     navigate(`/attendance/${type}/review?group=${group.id}`)
   }
 
+  const locationDistance = formatDistance(locationReading?.geofence?.distance)
+  const locationRadius = locationReading?.geofence?.radius ?? retrievedLocation?.radius
+  const locationShortName = retrievedLocation?.shortName ?? 'your duty facility'
+
+  const locationLabel = (() => {
+    switch (locationState) {
+      case 'inside':
+        return (
+          <>
+            You&apos;re at <strong>{locationShortName}</strong>
+            {locationDistance ? ` · ${locationDistance}` : ''}
+          </>
+        )
+      case 'outside':
+        return (
+          <>
+            You&apos;re {locationDistance ?? 'too far'} from{' '}
+            <strong>{locationShortName}</strong>
+            {locationRadius ? ` (${locationRadius} m radius)` : ''}
+          </>
+        )
+      case 'denied':
+        return 'Location permission needed'
+      case 'unsupported':
+        return 'Location not supported'
+      case 'timeout':
+      case 'unavailable':
+      case 'invalid':
+        return 'Location unavailable'
+      case 'unverified':
+        return 'Location could not be verified'
+      default:
+        return 'Location unavailable'
+    }
+  })()
+
   if (blockedReason) {
     return (
       <div className="screen">
         <PageHeader
-          title={isTimeOut ? 'Time out' : 'Time in'}
+          title={typeLabel}
           eyebrow="Attendance"
           backTo={attendancePath}
           backLabel="Back to attendance"
@@ -217,137 +294,81 @@ export default function CapturePage() {
     )
   }
 
-  const typeLabel = isTimeOut ? 'Time Out' : 'Time In'
-
   return (
     <div className="screen capture-screen">
       <PageHeader
+        className="capture-header"
         title={typeLabel}
-        eyebrow={group ? `${group.name} · Take your attendance photo` : 'Take your attendance photo'}
+        eyebrow={group.name}
         backTo={attendancePath}
         backLabel="Back to attendance"
+        right={<AttendanceProgress current={1} />}
       />
 
-      <div className="capture-guide">
-        <span className="capture-guide__icon" aria-hidden="true">
-          <ScanFace size={19} />
-        </span>
-        <div>
-          <strong>Take your own photo</strong>
-          <p>
-            Find a well-lit spot, keep your face inside the circle, then tap
-            the camera button. We will match it to your registered face.
-          </p>
-        </div>
-      </div>
-
-      <div className="capture-camera-wrap">
-        <IndividualCameraPreview
-          captured={captured}
-          capturedAt={capturedAt}
-          studentName={student.name}
-        />
-
-        {captured ? (
-          <Button
-            variant="outline"
-            size="sm"
-            icon={RotateCcw}
-            onClick={handleRetake}
-            disabled={capturing}
-          >
-            Take another photo
-          </Button>
+      <section
+        className={`capture-location-pill ${locationWarning ? 'is-outside' : ''}`.trim()}
+        aria-label="Your location"
+        title={locationError || undefined}
+      >
+        {locationLoading ? (
+          <span className="capture-location-pill__loading" role="status">
+            <Loader2 size={15} aria-hidden="true" />
+            Checking your location…
+          </span>
         ) : (
           <>
-            <div className="capture-controls">
+            {locationWarning ? (
+              <AlertTriangle size={15} aria-hidden="true" />
+            ) : (
+              <span className="capture-location-pill__dot" aria-hidden="true" />
+            )}
+            <span>{locationLabel}</span>
+            {locationWarning && locationState !== 'unsupported' && (
               <button
                 type="button"
-                className="shutter-button"
-                onClick={handleCapture}
-                disabled={capturing}
-                aria-label="Take your attendance photo"
+                className="capture-location-pill__refresh"
+                onClick={handleRefreshLocation}
+                aria-label="Refresh location"
               >
-                {capturing ? (
-                  <Loader2 className="spinner" size={25} aria-hidden="true" />
-                ) : (
-                  <Camera size={25} aria-hidden="true" />
-                )}
+                <RefreshCw size={14} aria-hidden="true" />
               </button>
-            </div>
-            <p className="capture-controls__note">
-              {capturing
-                ? 'Taking your photo…'
-                : 'Tap the camera button when your face is inside the frame.'}
-            </p>
+            )}
           </>
         )}
-
-        <div className="compare-strip is-match">
-          <ScanFace size={15} aria-hidden="true" />
-          Your photo is matched to your registered facial data.
-        </div>
-      </div>
-
-      <section className="location-card" aria-labelledby="retrieved-location-title">
-        <div className="location-card__head">
-          <span className="location-card__icon" aria-hidden="true">
-            <MapPin size={18} />
-          </span>
-          <div className="location-card__head-text">
-            <span className="location-card__label" id="retrieved-location-title">
-              Your location
-            </span>
-            {locationState === 'loading' && (
-              <div className="location-card__spinner" role="status">
-                <Loader2 size={15} aria-hidden="true" />
-                Checking your location…
-              </div>
-            )}
-            {locationState === 'ready' && (
-              <>
-                <span className="location-card__name">{retrievedLocation.name}</span>
-                <span className="location-card__address">{retrievedLocation.address}</span>
-              </>
-            )}
-          </div>
-          <Badge tone={locationState === 'ready' ? 'violet' : 'neutral'}>
-            {locationState === 'ready' ? 'Confirmed' : 'Checking'}
-          </Badge>
-        </div>
-
-        <div
-          className={`compare-strip ${locationState === 'ready' ? 'is-match' : ''}`.trim()}
-        >
-          {locationState === 'ready' ? (
-            <>
-              <ShieldCheck size={15} aria-hidden="true" />
-              This matches your assigned duty location.
-            </>
-          ) : (
-            <>
-              <MapPin size={15} aria-hidden="true" />
-              Checking your location against {group.session.facility}…
-            </>
-          )}
-        </div>
       </section>
 
-      <Button
-        block
-        icon={CheckCircle2}
-        onClick={handleContinue}
-        disabled={!captured || locationState === 'loading'}
-      >
-        Continue
-      </Button>
-      <p className="submit-bar__hint">
-        {!captured
-          ? 'Take your photo to continue.'
-          : locationState === 'loading'
+      <div className="capture-intro">
+        <h2>Center your face in the circle</h2>
+        <p>Look straight at the camera</p>
+      </div>
+
+      <FaceCamera
+        ref={faceCameraRef}
+        videoRef={videoRef}
+        cameraState={cameraState}
+        onRetry={retryCamera}
+      />
+
+      <p className="capture-tip">Tip: no mask, hat or glasses</p>
+
+      <div className="capture-shutter">
+        <button
+          type="button"
+          className="capture-shutter__button"
+          onClick={handleCapture}
+          disabled={capturing || locationLoading || !cameraReady}
+          aria-label="Take photo"
+        >
+          <span className="capture-shutter__inner" aria-hidden="true" />
+        </button>
+        <p>
+          {locationLoading
             ? 'Checking your location…'
-            : 'Next, check your details and submit your attendance.'}
-      </p>
+            : cameraReady
+              ? 'Tap to take photo'
+              : 'Starting camera…'}
+        </p>
+      </div>
     </div>
   )
 }
