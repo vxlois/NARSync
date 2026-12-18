@@ -1,7 +1,7 @@
 import { useNavigation, useRoute } from '@react-navigation/native'
-import { CheckCircle2, Share2 } from 'lucide-react-native'
+import { AlertTriangle, CheckCircle2, Clock3, MapPin, Share2 } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import PageHeader from '../components/PageHeader'
 import AppText from '../components/ui/AppText'
 import Button from '../components/ui/Button'
@@ -11,9 +11,10 @@ import Sheet from '../components/ui/Sheet'
 import { useApp } from '../contexts/AppContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { useToast } from '../contexts/ToastContext'
-import { getLocationShortName } from '../services/sampleData'
+import { getGroupLocation, getLocationShortName } from '../services/sampleData'
 import { getTimeOutAccess } from '../utils/attendance'
 import { exportRecordCsv, exportRecordPdf } from '../utils/exportRecord'
+import { evaluateGeofence, formatDistance } from '../utils/geo'
 import { formatDateMediumWeekday, formatTime, formatTimer } from '../utils/format'
 
 export default function SuccessPage() {
@@ -46,9 +47,74 @@ export default function SuccessPage() {
           new Date(record.timeIn.at).getTime(),
       )
     : 0
-  const locationShortName = evidence?.available
-    ? getLocationShortName(evidence.locationName)
+  const showDutyCard = isTimeOut
+    ? Boolean(record?.timeIn && record?.timeOut)
+    : isOpenSession
+  const dutyLabel = isTimeOut ? 'Total duty hours' : "You've been on duty for"
+  const hasLocation = Boolean(evidence?.available)
+  const locationShortName = hasLocation
+    ? getLocationShortName(evidence.locationName) || 'Detected location'
     : 'Location unavailable'
+  const locationDetail = hasLocation
+    ? evidence.address || ''
+    : 'No GPS location was captured for this attendance.'
+  const locationClassification = (() => {
+    if (!hasLocation) {
+      return {
+        tone: 'neutral',
+        label: 'Location Unavailable',
+        detail: '',
+      }
+    }
+    let withinGeofence = evidence.withinGeofence
+    if (typeof withinGeofence !== 'boolean') {
+      const geofence = group
+        ? evaluateGeofence(evidence, getGroupLocation(group))
+        : { verified: false, inside: false }
+      if (!geofence.verified) {
+        return {
+          tone: 'neutral',
+          label: 'Location Unavailable',
+          detail: '',
+        }
+      }
+      withinGeofence = geofence.inside
+    }
+    if (withinGeofence) {
+      return {
+        tone: 'success',
+        label: 'Within Assigned Duty Location',
+        detail: '',
+      }
+    }
+    const distance = formatDistance(evidence.distanceToFacility)
+    return {
+      tone: 'warning',
+      label: 'Outside Assigned Duty Location',
+      detail: distance ? `About ${distance} away.` : '',
+    }
+  })()
+  const classificationTone = {
+    success: {
+      icon: CheckCircle2,
+      backgroundColor: tokens.successBg,
+      borderColor: tokens.successBorder,
+      color: tokens.success,
+    },
+    warning: {
+      icon: AlertTriangle,
+      backgroundColor: tokens.warningBg,
+      borderColor: tokens.warningBorder,
+      color: tokens.warning,
+    },
+    neutral: {
+      icon: MapPin,
+      backgroundColor: tokens.badgeNeutralBg,
+      borderColor: tokens.border,
+      color: tokens.muted,
+    },
+  }[locationClassification.tone]
+  const ClassificationIcon = classificationTone.icon
   const timeOutLabel = timeOutAccess.hasSchedule
     ? `Time out opens at ${timeOutAccess.label}`
     : 'Time out opens when your duty ends'
@@ -117,21 +183,21 @@ export default function SuccessPage() {
           <CheckCircle2 size={38} strokeWidth={1.8} color={tokens.success} />
         </View>
         <AppText style={[styles.title, { color: tokens.ink }]}>
-          {isTimeOut ? 'Successfully Timed Out!' : 'Successfully Timed In!'}
+          {isTimeOut ? 'Timed Out' : 'Timed In'}
         </AppText>
         <AppText style={[styles.time, { color: tokens.muted }]}>
           {formatTime(evidence.at)} · {formatDateMediumWeekday(evidence.at)}
         </AppText>
       </View>
 
-      {isOpenSession ? (
+      {showDutyCard ? (
         <View
           accessible
-          accessibilityLabel={`You've been on duty for ${formatTimer(onDutyMs)}`}
+          accessibilityLabel={`${dutyLabel} ${formatTimer(onDutyMs)}`}
           style={[styles.timer, { backgroundColor: tokens.violet050, borderColor: tokens.violet200 }]}
         >
           <AppText style={[styles.timerLabel, { color: tokens.muted }]}>
-            You&apos;ve been on duty for
+            {dutyLabel}
           </AppText>
           <AppText style={[styles.timerValue, { color: tokens.violetInk }]}>
             {formatTimer(onDutyMs)}
@@ -140,49 +206,85 @@ export default function SuccessPage() {
       ) : null}
 
       <View style={[styles.card, { backgroundColor: tokens.surface, borderColor: tokens.border }]}>
-        <View style={[styles.detailRow, { borderBottomColor: tokens.border }]}>
-          <AppText style={[styles.detailLabel, { color: tokens.muted }]}>Location</AppText>
-          <AppText style={[styles.detailValue, { color: tokens.ink }]}>
+        <View style={styles.locationHeader}>
+          <View style={styles.locationTitle}>
+            <MapPin size={18} color={tokens.muted} />
+            <AppText style={[styles.locationLabel, { color: tokens.muted }]}>
+              Location
+            </AppText>
+          </View>
+          <AppText
+            numberOfLines={1}
+            style={[styles.locationName, { color: tokens.ink }]}
+          >
             {locationShortName}
           </AppText>
         </View>
-        <View style={styles.detailRow}>
-          <AppText style={[styles.detailLabel, { color: tokens.muted }]}>Photo</AppText>
-          <AppText style={[styles.detailValue, { color: tokens.success, fontWeight: '700' }]}>
-            Submitted
+        {locationDetail ? (
+          <AppText style={[styles.locationDetail, { color: tokens.muted }]}>
+            {locationDetail}
           </AppText>
+        ) : null}
+        <View
+          accessible
+          accessibilityLabel={`${locationClassification.label}${
+            locationClassification.detail ? `. ${locationClassification.detail}` : ''
+          }`}
+          style={[
+            styles.classification,
+            {
+              backgroundColor: classificationTone.backgroundColor,
+              borderColor: classificationTone.borderColor,
+            },
+          ]}
+        >
+          <ClassificationIcon size={18} color={classificationTone.color} />
+          <View style={styles.classificationText}>
+            <AppText style={[styles.classificationLabel, { color: classificationTone.color }]}>
+              {locationClassification.label}
+            </AppText>
+            {locationClassification.detail ? (
+              <AppText style={[styles.classificationDetail, { color: classificationTone.color }]}>
+                {locationClassification.detail}
+              </AppText>
+            ) : null}
+          </View>
         </View>
       </View>
+
+      {isOpenSession ? (
+        <View
+          accessible
+          accessibilityLabel={timeOutLabel}
+          style={styles.availability}
+        >
+          <Clock3 size={16} color={tokens.muted} />
+          <AppText style={[styles.availabilityText, { color: tokens.muted }]}>
+            {timeOutLabel}
+          </AppText>
+        </View>
+      ) : null}
 
       <View style={styles.actions}>
         <Button block onPress={() => navigation.navigate('Dashboard')}>
           Back to dashboard
         </Button>
-        {isOpenSession ? (
-          <Button variant="outline" block disabled>
-            {timeOutLabel}
-          </Button>
-        ) : null}
-        <View style={styles.links}>
-          <Pressable
-            accessibilityRole="button"
+        <View style={styles.secondaryActions}>
+          <Button
+            variant="outline"
+            style={styles.secondaryButton}
             onPress={() => navigation.navigate('RecordDetails', { recordId: record.id })}
-            style={styles.linkButton}
           >
-            <AppText style={[styles.linkText, { color: tokens.violetInk }]}>
-              View attendance record
-            </AppText>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+            View record
+          </Button>
+          <Button
+            variant="outline"
+            style={styles.secondaryButton}
             disabled={exporting}
             onPress={() => setExportOpen(true)}
-            style={styles.linkButton}
           >
-            <AppText style={[styles.linkText, { color: tokens.violetInk }]}>
-              {exporting ? 'Exporting…' : 'Export'}
-            </AppText>
-          </Pressable>
+            {exporting ? 'Exporting…' : 'Export'}
+          </Button>
         </View>
       </View>
 
@@ -232,8 +334,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   time: {
-    marginTop: 11,
-    fontSize: 11.7,
+    marginTop: 10,
+    fontSize: 13.2,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -256,44 +358,80 @@ const styles = StyleSheet.create({
     lineHeight: 33,
   },
   card: {
-    paddingVertical: 5,
-    paddingHorizontal: 15,
+    gap: 11,
+    padding: 16,
     borderWidth: 1,
     borderRadius: 20,
   },
-  detailRow: {
+  locationHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  detailLabel: {
-    fontSize: 11.4,
+  locationTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  detailValue: {
-    flexShrink: 1,
-    fontSize: 12.6,
+  locationLabel: {
+    fontSize: 14.2,
     fontWeight: '600',
+  },
+  locationName: {
+    flexShrink: 1,
+    fontSize: 15.6,
+    fontWeight: '700',
+    letterSpacing: -0.3,
     textAlign: 'right',
+  },
+  locationDetail: {
+    fontSize: 11.8,
+    lineHeight: 17,
+  },
+  classification: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 14,
+  },
+  classificationText: {
+    flex: 1,
+    gap: 2,
+  },
+  classificationLabel: {
+    fontSize: 12.3,
+    fontWeight: '700',
+  },
+  classificationDetail: {
+    fontSize: 11.1,
+    lineHeight: 16,
+  },
+  availability: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  availabilityText: {
+    fontSize: 12.9,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   actions: {
     gap: 9,
     marginTop: 'auto',
   },
-  links: {
-    gap: 0,
-    marginTop: 4,
+  secondaryActions: {
+    flexDirection: 'row',
+    gap: 9,
   },
-  linkButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 42,
-  },
-  linkText: {
-    fontSize: 12.9,
-    fontWeight: '700',
+  secondaryButton: {
+    flex: 1,
   },
   exportActions: {
     gap: 9,
