@@ -59,12 +59,33 @@ export async function getCurrentPosition(options = {}) {
         ? reading.coords.accuracy
         : null,
       timestamp: reading.timestamp,
+      source: 'device',
     }
   } catch (error) {
     if (error?.code) throw error
     throw locationError('unavailable')
   } finally {
     clearTimeout(timeoutId)
+  }
+}
+
+/**
+ * Build a position from the saved duty-facility GPS pin. This is only used in
+ * the clearly-labelled local testing mode when the device cannot provide a
+ * reading (for example an emulator or a device without location services).
+ */
+export function getSamplePosition(facility) {
+  if (!isValidCoords(facility?.coords)) throw locationError('unsupported')
+  return {
+    coords: {
+      lat: Number(facility.coords.lat),
+      lng: Number(facility.coords.lng),
+    },
+    accuracy: Number.isFinite(Number(facility?.accuracy))
+      ? Number(facility.accuracy)
+      : null,
+    timestamp: Date.now(),
+    source: 'sample',
   }
 }
 

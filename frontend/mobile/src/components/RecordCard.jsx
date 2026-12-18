@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 8.6,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.1,
     lineHeight: 12,
   },
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   },
   hospital: {
     fontSize: 11.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.15,
     lineHeight: 16.4,
   },

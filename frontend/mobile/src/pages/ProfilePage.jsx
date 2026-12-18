@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 22.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.9,
   },
   headerSub: {
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
   name: {
     marginTop: 10,
     fontSize: 17.4,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.4,
     textAlign: 'center',
   },
@@ -210,14 +210,14 @@ const styles = StyleSheet.create({
   },
   groupText: {
     fontSize: 10.2,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   section: {
     gap: 10,
   },
   sectionTitle: {
     fontSize: 9.9,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.8,
   },
   links: {
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   },
   linkTitle: {
     fontSize: 12.3,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   linkSub: {
     fontSize: 10.2,

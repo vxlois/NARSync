@@ -32,7 +32,6 @@ import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProfilePage from './pages/ProfilePage'
 import RecordDetailsPage from './pages/RecordDetailsPage'
-import ReviewPage from './pages/ReviewPage'
 import SettingsPage from './pages/SettingsPage'
 import SuccessPage from './pages/SuccessPage'
 
@@ -85,7 +84,6 @@ function RootNavigator() {
           <Stack.Screen name="FaceRegistration" component={FaceRegistrationPage} />
           <Stack.Screen name="AttendanceHub" component={AttendanceHubPage} />
           <Stack.Screen name="Capture" component={CapturePage} />
-          <Stack.Screen name="Review" component={ReviewPage} />
           <Stack.Screen name="Success" component={SuccessPage} />
           <Stack.Screen name="History" component={HistoryPage} />
           <Stack.Screen name="RecordDetails" component={RecordDetailsPage} />

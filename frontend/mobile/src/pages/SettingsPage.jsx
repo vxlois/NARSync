@@ -78,10 +78,14 @@ export default function SettingsPage() {
   const [resetOpen, setResetOpen] = useState(false)
   const [signOutOpen, setSignOutOpen] = useState(false)
 
-  const handleReset = () => {
-    resetSampleData()
+  const handleReset = async () => {
     setResetOpen(false)
-    toast('Data reset to the starting state.', 'success')
+    try {
+      await resetSampleData()
+      toast('Local data reset to the starting state.', 'success')
+    } catch {
+      toast('Some local data could not be cleared. Please try again.', 'warning')
+    }
   }
 
   return (
@@ -139,7 +143,7 @@ export default function SettingsPage() {
           <ActionRow
             icon={RotateCcw}
             title="Reset Data"
-            description="Clear attendance submissions and preferences. Facial registration is kept."
+            description="Clear attendance records, local photos, preferences, and facial registration from this device. You will need to register your face again."
             onPress={() => setResetOpen(true)}
             danger
           />
@@ -184,7 +188,7 @@ export default function SettingsPage() {
         onClose={() => setResetOpen(false)}
         onConfirm={handleReset}
         title="Reset all data?"
-        description="This clears all attendance submissions made in this session and your attendance preferences. Your facial registration and sign-in remain active."
+        description="This clears attendance records, local attendance photos, preferences, and your facial registration from this device. Time In and Time Out will stay locked until you register your face again. Your sign-in remains active."
         confirmLabel="Reset Data"
         tone="danger"
         icon={RotateCcw}
@@ -204,7 +208,7 @@ const styles = StyleSheet.create({
   },
   groupTitle: {
     fontSize: 9.9,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.8,
   },
   card: {
@@ -233,7 +237,7 @@ const styles = StyleSheet.create({
   },
   rowTitle: {
     fontSize: 12.3,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   rowSub: {
     fontSize: 10.2,
@@ -255,7 +259,7 @@ const styles = StyleSheet.create({
   },
   aboutTitle: {
     fontSize: 13.2,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   aboutSub: {

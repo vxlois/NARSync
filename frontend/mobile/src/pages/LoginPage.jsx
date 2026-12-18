@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 17.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.4,
   },
   subtitle: {

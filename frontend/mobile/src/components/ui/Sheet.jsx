@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
   title: {
     paddingRight: 42,
     fontSize: 18.6,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.4,
     lineHeight: 23,
   },

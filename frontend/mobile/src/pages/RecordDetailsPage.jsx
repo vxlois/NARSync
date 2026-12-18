@@ -88,7 +88,7 @@ export default function RecordDetailsPage() {
   const route = useRoute()
   const { tokens } = useTheme()
   const { recordId } = route.params || {}
-  const { records, todayRecord, student } = useApp()
+  const { records, todayRecord, student, settings } = useApp()
   const [now, setNow] = useState(() => Date.now())
   const record = records.find((item) => item.id === recordId)
   const group = record
@@ -98,7 +98,9 @@ export default function RecordDetailsPage() {
     : null
   const isToday = record?.date === philippinesDateKey()
   const isOpenSession = Boolean(isToday && record?.timeIn && !record?.timeOut)
-  const timeOutAccess = getTimeOutAccess(group, now)
+  const timeOutAccess = getTimeOutAccess(group, now, {
+    bypassSchedule: Boolean(settings.localTestMode),
+  })
   const isWaitingForTimeOut =
     isOpenSession && (!timeOutAccess.hasSchedule || !timeOutAccess.isOpen)
 
@@ -300,7 +302,7 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontSize: 13.5,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.25,
     lineHeight: 18,
   },
@@ -327,12 +329,12 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 11.7,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   cardTitle: {
     marginBottom: 12,
     fontSize: 14.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   timeline: {
@@ -365,7 +367,7 @@ const styles = StyleSheet.create({
   },
   timelineTitle: {
     fontSize: 12.2,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   timelineTime: {
     fontSize: 10.5,

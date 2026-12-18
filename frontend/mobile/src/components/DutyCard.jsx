@@ -39,14 +39,15 @@ function formatDutyDuration(timeIn, timeOut) {
 export default function DutyCard() {
   const navigation = useNavigation()
   const { tokens } = useTheme()
-  const { student, todayRecord, faceCompleted } = useApp()
+  const { student, todayRecord, faceCompleted, settings } = useApp()
   const { duty, group } = student
   const scheduleGroup =
     student.groups.find((item) => item.id === group.id) ??
     { session: { date: duty.date, shift: duty.shift } }
   const [now, setNow] = useState(() => Date.now())
-  const timeInAccess = getTimeInAccess(scheduleGroup, now)
-  const timeOutAccess = getTimeOutAccess(scheduleGroup, now)
+  const bypassSchedule = Boolean(settings.localTestMode)
+  const timeInAccess = getTimeInAccess(scheduleGroup, now, { bypassSchedule })
+  const timeOutAccess = getTimeOutAccess(scheduleGroup, now, { bypassSchedule })
 
   const status = todayRecord?.timeOut
     ? 'completed'
@@ -212,7 +213,7 @@ const styles = StyleSheet.create({
   facility: {
     color: '#FFFFFF',
     fontSize: 15.6,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.5,
     lineHeight: 22,
   },
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
     flex: 1,
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '650',
+    fontWeight: '600',
     lineHeight: 17.4,
   },
   link: {

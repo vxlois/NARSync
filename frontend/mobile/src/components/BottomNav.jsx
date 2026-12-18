@@ -82,7 +82,7 @@ export default function BottomNav() {
                   styles.label,
                   {
                     color: active ? tokens.violetInk : tokens.muted,
-                    fontWeight: active ? '750' : '650',
+                    fontWeight: active ? '700' : '600',
                   },
                 ]}
               >

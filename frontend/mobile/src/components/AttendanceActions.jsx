@@ -2,19 +2,22 @@ import { useNavigation } from '@react-navigation/native'
 import { Lock, LogIn, LogOut } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import { useApp } from '../contexts/AppContext'
 import { getTimeInAccess, getTimeOutAccess } from '../utils/attendance'
 import AppText from './ui/AppText'
 
 export default function AttendanceActions({ record, group, canSubmit = true }) {
   const navigation = useNavigation()
+  const { settings } = useApp()
   const [now, setNow] = useState(() => Date.now())
 
   const hasTimedIn = Boolean(record?.timeIn)
   const hasTimedOut = Boolean(record?.timeOut)
   const isLocked = !canSubmit
+  const bypassSchedule = Boolean(settings.localTestMode)
 
-  const timeInAccess = getTimeInAccess(group, now)
-  const timeOutAccess = getTimeOutAccess(group, now)
+  const timeInAccess = getTimeInAccess(group, now, { bypassSchedule })
+  const timeOutAccess = getTimeOutAccess(group, now, { bypassSchedule })
   const isWaitingForTimeIn =
     !hasTimedIn && timeInAccess.hasSchedule && !timeInAccess.isOpen
   const timeInBlockedBySchedule =
@@ -105,7 +108,7 @@ const styles = StyleSheet.create({
   dockLabel: {
     color: '#FFFFFF',
     fontSize: 13.2,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   dockLabelDisabled: {
     color: '#9690A2',

@@ -139,6 +139,12 @@ export function formatPhilippinesTime(input) {
   return `${hours}:${pad(parts.minutes)} ${suffix}`
 }
 
+/** First word of a person's name, used in greetings. */
+export function firstName(name = '') {
+  const trimmed = String(name).trim()
+  return trimmed ? trimmed.split(/\s+/)[0] : ''
+}
+
 export function greeting(date = new Date()) {
   const hour = date.getHours()
   if (hour < 12) return 'Good morning'

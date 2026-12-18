@@ -173,13 +173,13 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontSize: 10.2,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.9,
   },
   heroTitle: {
     marginTop: 13,
     fontSize: 18,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.5,
     lineHeight: 22,
   },
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     marginBottom: 6,
     fontSize: 14.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   guidelines: {

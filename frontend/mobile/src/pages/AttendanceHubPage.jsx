@@ -64,7 +64,7 @@ function StepMarker({ step, state }) {
 export default function AttendanceHubPage() {
   const navigation = useNavigation()
   const { tokens } = useTheme()
-  const { student, records, faceCompleted, getTodayRecord } = useApp()
+  const { student, records, faceCompleted, getTodayRecord, settings } = useApp()
   const assignedGroup =
     student.groups.find((group) => group.id === student.group.id) ?? student.groups[0]
   const sessionRecord = getTodayRecord(assignedGroup.id)
@@ -75,7 +75,9 @@ export default function AttendanceHubPage() {
   const hasValidSchedule = Boolean(assignedGroup.session.valid)
   const canSubmit = hasValidSchedule && faceCompleted
 
-  const timeInAccess = getTimeInAccess(assignedGroup)
+  const timeInAccess = getTimeInAccess(assignedGroup, undefined, {
+    bypassSchedule: Boolean(settings.localTestMode),
+  })
   const hasTimedIn = Boolean(sessionRecord?.timeIn)
   const hasTimedOut = Boolean(sessionRecord?.timeOut)
   const status = hasValidSchedule
@@ -91,7 +93,9 @@ export default function AttendanceHubPage() {
   const stepMeta = {
     1: 'Required once',
     2: hasValidSchedule
-      ? `Opens ${timeInAccess.label}, ${TIME_IN_EARLY_MINUTES} minutes before duty`
+      ? timeInAccess.bypassed || timeInAccess.isOpen
+        ? 'Available now'
+        : `Opens ${timeInAccess.label}, ${TIME_IN_EARLY_MINUTES} minutes before duty`
       : 'Waiting for your duty schedule',
     3: hasTimedOut
       ? 'Time out recorded'
@@ -202,7 +206,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 21.3,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.85,
   },
   register: {
@@ -224,7 +228,7 @@ const styles = StyleSheet.create({
   },
   registerTitle: {
     fontSize: 14,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.25,
   },
   registerText: {
@@ -270,7 +274,7 @@ const styles = StyleSheet.create({
   },
   stepTitle: {
     fontSize: 12.6,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.15,
   },
   stepText: {
@@ -288,7 +292,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   sectionLink: {

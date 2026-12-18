@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 10.1,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.45,
     lineHeight: 14,
     textTransform: 'uppercase',

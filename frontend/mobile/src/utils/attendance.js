@@ -130,10 +130,24 @@ const LATE_GRACE_MINUTES = 15
  * from 15 minutes before the shift, and a 15-minute grace period marks lateness.
  * Time Out is expected at shift end (also with a 15-minute grace period).
  */
-export function getDutyTimingStatus(group, atISO, type = 'time-in') {
+export function getDutyTimingStatus(
+  group,
+  atISO,
+  type = 'time-in',
+  { bypassSchedule = false } = {},
+) {
   const at = atISO ? new Date(atISO) : null
   const { start, end } = getSessionWindow(group)
   const isTimeOut = type === 'time-out'
+
+  if (bypassSchedule) {
+    return {
+      key: 'on-time',
+      label: 'On time',
+      tone: 'success',
+      warning: '',
+    }
+  }
 
   if (!at || Number.isNaN(at.getTime()) || !start) {
     return {
@@ -206,7 +220,11 @@ export function formatCountdown(milliseconds) {
  * afterwards. The window is anchored to Philippine Standard Time (UTC+8), so
  * the comparison is correct even when the device uses another time zone.
  */
-export function getTimeInAccess(group, now = Date.now()) {
+export function getTimeInAccess(
+  group,
+  now = Date.now(),
+  { bypassSchedule = false } = {},
+) {
   const start = getSessionWindow(group).start
   if (!start) {
     return {
@@ -217,6 +235,7 @@ export function getTimeInAccess(group, now = Date.now()) {
       remainingMs: 0,
       label: '—',
       startLabel: '—',
+      bypassed: false,
     }
   }
 
@@ -228,10 +247,11 @@ export function getTimeInAccess(group, now = Date.now()) {
     startAt: start,
     opensAt,
     hasSchedule: true,
-    isOpen: remainingMs === 0,
+    isOpen: bypassSchedule || remainingMs === 0,
     remainingMs,
     label: formatPhilippinesTime(opensAt),
     startLabel: formatPhilippinesTime(start),
+    bypassed: Boolean(bypassSchedule),
   }
 }
 
@@ -240,7 +260,11 @@ export function getTimeInAccess(group, now = Date.now()) {
  * the comparison is correct on devices set to any time zone while the schedule
  * remains anchored to Philippine Standard Time (UTC+8).
  */
-export function getTimeOutAccess(group, now = Date.now()) {
+export function getTimeOutAccess(
+  group,
+  now = Date.now(),
+  { bypassSchedule = false } = {},
+) {
   const scheduledAt = getScheduledTimeOut(group)
   if (!scheduledAt) {
     return {
@@ -249,6 +273,7 @@ export function getTimeOutAccess(group, now = Date.now()) {
       isOpen: false,
       remainingMs: 0,
       label: '—',
+      bypassed: false,
     }
   }
 
@@ -258,9 +283,10 @@ export function getTimeOutAccess(group, now = Date.now()) {
   return {
     scheduledAt,
     hasSchedule: true,
-    isOpen: remainingMs === 0,
+    isOpen: bypassSchedule || remainingMs === 0,
     remainingMs,
     label: formatPhilippinesTime(scheduledAt),
+    bypassed: Boolean(bypassSchedule),
   }
 }
 

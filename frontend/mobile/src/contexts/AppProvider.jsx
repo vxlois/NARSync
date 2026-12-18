@@ -1,5 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  attendanceRepository,
+  faceRepository,
+  settingsRepository,
+} from '../services/repositories'
 import {
   buildInitialRecords,
   defaultSettings,
@@ -22,42 +26,73 @@ const emptyFaceViews = () =>
     return views
   }, {})
 
-const FACE_REGISTRATION_STORAGE_KEY = 'narsync.face-registration.v1'
+const completedFaceViews = () =>
+  FACE_VIEW_KEYS.reduce((views, key) => {
+    views[key] = true
+    return views
+  }, {})
 
 export default function AppProvider({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [records, setRecords] = useState(buildInitialRecords)
   const [faceViews, setFaceViews] = useState(emptyFaceViews)
   const [faceCompletedAt, setFaceCompletedAt] = useState(null)
+  const [faceSignature, setFaceSignature] = useState(null)
+  const [faceImageUri, setFaceImageUri] = useState(null)
+  const [faceEmbeddingFile, setFaceEmbeddingFile] = useState(null)
+  const [faceVerified, setFaceVerified] = useState(false)
   const [settings, setSettings] = useState(defaultSettings)
   const [draft, setDraft] = useState(null)
+  const [hydrated, setHydrated] = useState(false)
 
+  // Restore local-only state from AsyncStorage and the document directory.
   useEffect(() => {
     let cancelled = false
-    AsyncStorage.getItem(FACE_REGISTRATION_STORAGE_KEY)
-      .then((stored) => {
-        if (cancelled || !stored) return
-        try {
-          const parsed = JSON.parse(stored)
-          if (typeof parsed?.completedAt === 'string') {
-            setFaceCompletedAt(parsed.completedAt)
-          }
-        } catch {
-          // Ignore malformed storage and keep the fresh state.
-        }
-      })
-      .catch(() => {
-        // Storage can be unavailable; keep the in-memory state.
-      })
+
+    async function hydrate() {
+      const [storedFace, storedRecords, storedSettings] = await Promise.all([
+        faceRepository.load().catch(() => null),
+        attendanceRepository.load().catch(() => null),
+        settingsRepository.load().catch(() => null),
+      ])
+      if (cancelled) return
+
+      if (storedFace?.completedAt) {
+        setFaceCompletedAt(storedFace.completedAt)
+        setFaceSignature(storedFace.faceSignature ?? null)
+        setFaceImageUri(storedFace.imageUri ?? null)
+        setFaceEmbeddingFile(storedFace.embeddingFile ?? null)
+        setFaceVerified(Boolean(storedFace.faceVerified))
+        setFaceViews(completedFaceViews())
+      }
+      if (storedRecords) setRecords(storedRecords)
+      if (storedSettings) setSettings({ ...defaultSettings, ...storedSettings })
+      setHydrated(true)
+    }
+
+    hydrate()
     return () => {
       cancelled = true
     }
   }, [])
 
+  // Persist attendance and preferences whenever they change after hydration.
+  useEffect(() => {
+    if (!hydrated) return
+    attendanceRepository.save(records).catch(() => {
+      // Keep the in-memory state usable if device storage is unavailable.
+    })
+  }, [hydrated, records])
+
+  useEffect(() => {
+    if (!hydrated) return
+    settingsRepository.save(settings).catch(() => {})
+  }, [hydrated, settings])
+
   const today = philippinesDateKey()
   const getTodayRecord = useCallback(
-    (groupId = sampleStudent.group.id) =>
-      records.find(
+    (groupId = sampleStudent.group.id, source = records) =>
+      source.find(
         (record) =>
           record.date === today &&
           (record.groupId || sampleStudent.group.id) === groupId,
@@ -89,34 +124,55 @@ export default function AppProvider({ children }) {
   }, [])
 
   const captureFaceView = useCallback(
-    (viewId) => {
+    (viewId, signature = null) => {
       // Facial registration is a one-time onboarding step. Once completed, the
       // captured views are locked and cannot be replaced.
       if (faceCompleted || !FACE_VIEW_KEYS.includes(viewId)) return
       setFaceViews((current) => ({ ...current, [viewId]: true }))
+      setFaceSignature(signature || null)
     },
     [faceCompleted],
   )
 
-  const completeFaceRegistration = useCallback(() => {
-    if (faceCompletedAt) {
-      throw new Error('Your facial registration is already complete and cannot be repeated.')
-    }
-    const allCaptured = FACE_VIEW_KEYS.every((key) => faceViews[key])
-    if (!allCaptured) {
-      throw new Error('Capture the frontal facial image before completing registration.')
-    }
-    const completedAt = new Date().toISOString()
-    AsyncStorage.setItem(
-      FACE_REGISTRATION_STORAGE_KEY,
-      JSON.stringify({ completedAt }),
-    ).catch(() => {})
-    setFaceCompletedAt(completedAt)
-    return completedAt
-  }, [faceCompletedAt, faceViews])
+  const completeFaceRegistration = useCallback(
+    async ({
+      imageUri = null,
+      signature = null,
+      verified = false,
+      faceCheckAvailable = false,
+    } = {}) => {
+      if (faceCompletedAt) {
+        throw new Error('Your facial registration is already complete and cannot be repeated.')
+      }
+      const allCaptured = FACE_VIEW_KEYS.every((key) => faceViews[key])
+      if (!imageUri && !allCaptured) {
+        throw new Error('Capture the frontal facial image before completing registration.')
+      }
+
+      const completedAt = new Date().toISOString()
+      const registration = await faceRepository.save({
+        studentId: sampleStudent.id,
+        viewId: FACE_VIEW_KEYS[0],
+        completedAt,
+        imageUri,
+        signature: signature ?? faceSignature,
+        verified,
+        faceCheckAvailable,
+      })
+
+      setFaceCompletedAt(registration.completedAt)
+      setFaceViews(completedFaceViews())
+      setFaceSignature(registration.faceSignature ?? null)
+      setFaceImageUri(registration.imageUri ?? null)
+      setFaceEmbeddingFile(registration.embeddingFile ?? null)
+      setFaceVerified(Boolean(registration.faceVerified))
+      return registration.completedAt
+    },
+    [faceCompletedAt, faceSignature, faceViews],
+  )
 
   const submitAttendance = useCallback(
-    ({ type, evidence, groupId = sampleStudent.group.id }) => {
+    async ({ type, evidence, groupId = sampleStudent.group.id }) => {
       if (!ATTENDANCE_TYPES.includes(type)) {
         throw new Error('Unknown attendance type.')
       }
@@ -138,7 +194,37 @@ export default function AppProvider({ children }) {
         )
       }
 
-      const groupRecord = getTodayRecord(group.id)
+      // Local testing mode can bypass the schedule clock so every workflow can
+      // be exercised at any time of day. It never affects face verification.
+      const bypassSchedule = Boolean(settings.localTestMode)
+      const groupRecord = getTodayRecord(group.id, records)
+
+      const saveEvidencePhoto = async (recordId) => {
+        if (!evidence.imageUri) return null
+        try {
+          return await attendanceRepository.savePhoto(evidence.imageUri, {
+            studentId: sampleStudent.id,
+            date: today,
+            type,
+            recordId,
+          })
+        } catch {
+          // The record can still be saved; keep the temporary photo URI as a
+          // fallback so the review screen does not lose the image reference.
+          return evidence.imageUri
+        }
+      }
+
+      const buildStoredEvidence = (photoUri) => {
+        const stored = { ...evidence }
+        // The original camera URI is temporary; keep only the permanent copy.
+        delete stored.imageUri
+        return {
+          ...stored,
+          photoUri: photoUri ?? null,
+          photoLabel: stored.photoLabel || 'Individual photo',
+        }
+      }
 
       if (type === 'time-in') {
         if (groupRecord?.timeIn) {
@@ -148,7 +234,9 @@ export default function AppProvider({ children }) {
         // Time In opens 15 minutes before the published duty start in
         // Philippine Standard Time (UTC+8). The window is calculated from an
         // absolute timestamp, so the device time zone cannot shift access.
-        const timeInAccess = getTimeInAccess(group)
+        const timeInAccess = getTimeInAccess(group, Date.now(), {
+          bypassSchedule,
+        })
         if (!timeInAccess.hasSchedule) {
           throw new Error(
             'Your duty start time is not available yet. Please check your schedule.',
@@ -160,8 +248,11 @@ export default function AppProvider({ children }) {
           )
         }
 
+        const recordId = `att-${today}-${group.id}-${Date.now()}`
+        const photoUri = await saveEvidencePhoto(recordId)
+        const storedEvidence = buildStoredEvidence(photoUri)
         const record = {
-          id: `att-${today}-${group.id}-${Date.now()}`,
+          id: recordId,
           date: today,
           groupId: group.id,
           duty: {
@@ -170,18 +261,20 @@ export default function AppProvider({ children }) {
             facility: group.session.facility,
             shift: group.session.shift,
           },
-          timeIn: evidence,
+          timeIn: storedEvidence,
           timeOut: null,
           note: '',
         }
 
-        setRecords((current) => [
+        const nextRecords = [
           record,
-          ...current.filter(
+          ...records.filter(
             (item) =>
               !(item.date === today && (item.groupId || sampleStudent.group.id) === group.id),
           ),
-        ])
+        ]
+        setRecords(nextRecords)
+        await attendanceRepository.save(nextRecords).catch(() => {})
         return record
       }
 
@@ -194,27 +287,33 @@ export default function AppProvider({ children }) {
 
       // Time Out follows the published shift end in Philippine Standard Time
       // (UTC+8), regardless of the device time zone.
-      const scheduledTimeOut = getScheduledTimeOut(group)
-      if (!scheduledTimeOut) {
-        throw new Error(
-          'Your duty end time is not available yet. Please check your schedule.',
-        )
-      }
-      if (Date.now() < scheduledTimeOut.getTime()) {
-        throw new Error(
-          `Time Out is not open yet. You can time out starting ${formatPhilippinesTime(
-            scheduledTimeOut,
-          )} Philippine Standard Time, when your duty ends.`,
-        )
+      if (!bypassSchedule) {
+        const scheduledTimeOut = getScheduledTimeOut(group)
+        if (!scheduledTimeOut) {
+          throw new Error(
+            'Your duty end time is not available yet. Please check your schedule.',
+          )
+        }
+        if (Date.now() < scheduledTimeOut.getTime()) {
+          throw new Error(
+            `Time Out is not open yet. You can time out starting ${formatPhilippinesTime(
+              scheduledTimeOut,
+            )} Philippine Standard Time, when your duty ends.`,
+          )
+        }
       }
 
-      const updated = { ...groupRecord, timeOut: evidence }
-      setRecords((current) =>
-        current.map((item) => (item.id === updated.id ? updated : item)),
+      const photoUri = await saveEvidencePhoto(groupRecord.id)
+      const storedEvidence = buildStoredEvidence(photoUri)
+      const updated = { ...groupRecord, timeOut: storedEvidence }
+      const nextRecords = records.map((item) =>
+        item.id === updated.id ? updated : item,
       )
+      setRecords(nextRecords)
+      await attendanceRepository.save(nextRecords).catch(() => {})
       return updated
     },
-    [faceCompleted, getTodayRecord, today],
+    [faceCompleted, getTodayRecord, records, settings.localTestMode, today],
   )
 
   const clearDraft = useCallback(() => {
@@ -225,12 +324,29 @@ export default function AppProvider({ children }) {
     setSettings((current) => ({ ...current, [key]: value }))
   }, [])
 
-  const resetSampleData = useCallback(() => {
-    setRecords(buildInitialRecords())
-    // Facial registration is kept: it is completed only once during the
-    // student's initial registration.
+  const resetSampleData = useCallback(async () => {
+    await Promise.allSettled([
+      attendanceRepository.clear(),
+      faceRepository.clear(),
+      faceRepository.clearFiles(),
+      settingsRepository.clear(),
+    ])
+
+    const seededRecords = buildInitialRecords()
+    setRecords(seededRecords)
+    setFaceViews(emptyFaceViews())
+    setFaceCompletedAt(null)
+    setFaceSignature(null)
+    setFaceImageUri(null)
+    setFaceEmbeddingFile(null)
+    setFaceVerified(false)
     setSettings(defaultSettings)
     setDraft(null)
+
+    await Promise.allSettled([
+      attendanceRepository.save(seededRecords),
+      settingsRepository.save(defaultSettings),
+    ])
   }, [])
 
   const value = useMemo(
@@ -246,6 +362,10 @@ export default function AppProvider({ children }) {
       faceCapturedCount,
       faceCompleted,
       faceCompletedAt,
+      faceSignature,
+      faceImageUri,
+      faceEmbeddingFile,
+      faceVerified,
       settings,
       draft,
       setDraft,
@@ -257,6 +377,7 @@ export default function AppProvider({ children }) {
       submitAttendance,
       updateSetting,
       resetSampleData,
+      dataReady: hydrated,
     }),
     [
       isAuthenticated,
@@ -267,6 +388,10 @@ export default function AppProvider({ children }) {
       faceCapturedCount,
       faceCompleted,
       faceCompletedAt,
+      faceSignature,
+      faceImageUri,
+      faceEmbeddingFile,
+      faceVerified,
       settings,
       draft,
       clearDraft,
@@ -277,6 +402,7 @@ export default function AppProvider({ children }) {
       submitAttendance,
       updateSetting,
       resetSampleData,
+      hydrated,
     ],
   )
 

@@ -208,6 +208,10 @@ export const defaultSettings = {
   reminders: true,
   locationReminder: true,
   haptics: true,
+  // The app is currently a local-only prototype. These switches make every
+  // workflow testable without a backend, GPS hardware, or a live duty window.
+  localTestMode: true,
+  useSampleLocation: true,
 }
 
 function localDate(daysAgo = 0) {

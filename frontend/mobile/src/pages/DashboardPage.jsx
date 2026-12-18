@@ -11,6 +11,7 @@ import { useApp } from '../contexts/AppContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { statusMeta } from '../utils/attendance'
 import {
+  firstName,
   formatMonthDay,
   formatShortDate,
   formatTime,
@@ -119,7 +120,7 @@ export default function DashboardPage() {
             {greeting().toUpperCase()}
           </AppText>
           <AppText style={[styles.headTitle, { color: tokens.ink }]}>
-            {student.name.toUpperCase()}
+            {firstName(student.name).toUpperCase()}
           </AppText>
           <AppText style={[styles.headSub, { color: tokens.muted }]}>
             {student.section}
@@ -301,13 +302,13 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     fontSize: 10.2,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.9,
   },
   headTitle: {
     marginTop: 2,
     fontSize: 18.6,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.65,
     lineHeight: 22.3,
   },
@@ -344,7 +345,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14.7,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   count: {
@@ -358,7 +359,7 @@ const styles = StyleSheet.create({
   countText: {
     color: '#FFFFFF',
     fontSize: 9.6,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   list: {
     overflow: 'hidden',
@@ -431,7 +432,7 @@ const styles = StyleSheet.create({
   },
   activityTitle: {
     fontSize: 12.6,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   activitySub: {
     fontSize: 10.2,

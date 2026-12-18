@@ -44,7 +44,7 @@ export default function ReviewPage() {
   const { tokens } = useTheme()
   const { toast } = useToast()
   const { type, groupId: groupParam } = route.params || {}
-  const { student, draft, clearDraft, submitAttendance } = useApp()
+  const { student, draft, clearDraft, submitAttendance, settings } = useApp()
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -65,7 +65,9 @@ export default function ReviewPage() {
   const draftMatches =
     draft && draft.type === type && (!draft.groupId || draft.groupId === group?.id)
   const dutyTiming = draftMatches
-    ? getDutyTimingStatus(group, draft.capturedAt, type)
+    ? getDutyTimingStatus(group, draft.capturedAt, type, {
+        bypassSchedule: Boolean(settings.localTestMode),
+      })
     : null
   const locationShortName = draftMatches
     ? draft.locationShortName || getLocationShortName(draft.locationName)
@@ -75,8 +77,13 @@ export default function ReviewPage() {
       ? "You're outside your scheduled duty hours. You can still submit."
       : dutyTiming?.warning || ''
   const locationDistance = draftMatches ? formatDistance(draft.distanceToFacility) : null
+  const faceVerified = draftMatches && draft.faceVerified === true
+  const usingSampleLocation = draftMatches && draft.locationSource === 'sample'
   const locationOk = Boolean(
-    draftMatches && draft.locationAvailable && draft.withinGeofence !== false,
+    draftMatches &&
+      draft.locationAvailable &&
+      draft.withinGeofence !== false &&
+      !usingSampleLocation,
   )
   const locationNote = !draftMatches
     ? ''
@@ -123,9 +130,9 @@ export default function ReviewPage() {
     submittingRef.current = true
     setError('')
     setSubmitting(true)
-    submitTimer.current = setTimeout(() => {
+    submitTimer.current = setTimeout(async () => {
       try {
-        const record = submitAttendance({
+        const record = await submitAttendance({
           type,
           groupId: group.id,
           evidence: {
@@ -137,9 +144,11 @@ export default function ReviewPage() {
             available: draft.locationAvailable,
             withinGeofence: draft.withinGeofence,
             distanceToFacility: draft.distanceToFacility,
+            locationSource: draft.locationSource,
             photoLabel: 'Individual photo',
             studentId: draft.studentId,
-            faceVerified: draft.faceVerified ?? true,
+            faceVerified,
+            imageUri: draft.image,
           },
         })
         clearDraft()
@@ -163,7 +172,12 @@ export default function ReviewPage() {
         right={<AttendanceProgress current={2} />}
       />
 
-      <View style={styles.photoCircle}>
+      <View
+        style={[
+          styles.photoCircle,
+          { borderColor: faceVerified ? '#3FBF8A' : tokens.warning },
+        ]}
+      >
         {draft.image ? (
           <Image
             source={{ uri: draft.image }}
@@ -188,8 +202,14 @@ export default function ReviewPage() {
 
       <Card style={styles.checks}>
         <View style={styles.check}>
-          <CheckCircle2 size={16} color={tokens.success} />
-          <AppText style={[styles.checkText, { color: tokens.ink }]}>Face matched</AppText>
+          {faceVerified ? (
+            <CheckCircle2 size={16} color={tokens.success} />
+          ) : (
+            <AlertTriangle size={16} color={tokens.warning} />
+          )}
+          <AppText style={[styles.checkText, { color: tokens.ink }]}>
+            {faceVerified ? 'Face matched' : 'Face not verified'}
+          </AppText>
         </View>
         <View style={styles.check}>
           {locationOk ? (
@@ -203,6 +223,9 @@ export default function ReviewPage() {
         </View>
       </Card>
 
+      {!faceVerified ? (
+        <WarningNote>This photo was not face-verified.</WarningNote>
+      ) : null}
       {locationNote ? <WarningNote>{locationNote}</WarningNote> : null}
       {dutyNote ? <WarningNote>{dutyNote}</WarningNote> : null}
 
@@ -254,12 +277,12 @@ const styles = StyleSheet.create({
   },
   timeLabel: {
     fontSize: 9.9,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.9,
   },
   clock: {
     fontSize: 26,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -1,
   },
   date: {
@@ -277,7 +300,7 @@ const styles = StyleSheet.create({
   checkText: {
     flex: 1,
     fontSize: 12.3,
-    fontWeight: '650',
+    fontWeight: '600',
   },
   note: {
     flexDirection: 'row',

@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 15,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.2,
     textAlign: 'center',
   },

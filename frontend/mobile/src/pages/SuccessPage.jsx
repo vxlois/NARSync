@@ -22,7 +22,7 @@ export default function SuccessPage() {
   const { tokens } = useTheme()
   const { toast } = useToast()
   const { recordId, type } = route.params || {}
-  const { records, student } = useApp()
+  const { records, student, settings } = useApp()
   const [now, setNow] = useState(() => Date.now())
   const [exportOpen, setExportOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -36,7 +36,9 @@ export default function SuccessPage() {
       ) ?? student.groups[0]
     : null
   const isOpenSession = Boolean(record?.timeIn && !record?.timeOut)
-  const timeOutAccess = getTimeOutAccess(group, now)
+  const timeOutAccess = getTimeOutAccess(group, now, {
+    bypassSchedule: Boolean(settings.localTestMode),
+  })
   const onDutyMs = record?.timeIn
     ? Math.max(
         0,
@@ -115,7 +117,7 @@ export default function SuccessPage() {
           <CheckCircle2 size={38} strokeWidth={1.8} color={tokens.success} />
         </View>
         <AppText style={[styles.title, { color: tokens.ink }]}>
-          {isTimeOut ? "You're timed out" : "You're timed in"}
+          {isTimeOut ? 'Successfully Timed Out!' : 'Successfully Timed In!'}
         </AppText>
         <AppText style={[styles.time, { color: tokens.muted }]}>
           {formatTime(evidence.at)} · {formatDateMediumWeekday(evidence.at)}
@@ -146,7 +148,7 @@ export default function SuccessPage() {
         </View>
         <View style={styles.detailRow}>
           <AppText style={[styles.detailLabel, { color: tokens.muted }]}>Photo</AppText>
-          <AppText style={[styles.detailValue, { color: tokens.success, fontWeight: '750' }]}>
+          <AppText style={[styles.detailValue, { color: tokens.success, fontWeight: '700' }]}>
             Submitted
           </AppText>
         </View>
@@ -225,14 +227,14 @@ const styles = StyleSheet.create({
   title: {
     marginTop: 20,
     fontSize: 22.5,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.9,
     textAlign: 'center',
   },
   time: {
     marginTop: 11,
     fontSize: 11.7,
-    fontWeight: '650',
+    fontWeight: '600',
     textAlign: 'center',
   },
   timer: {
@@ -245,11 +247,11 @@ const styles = StyleSheet.create({
   },
   timerLabel: {
     fontSize: 11.7,
-    fontWeight: '650',
+    fontWeight: '600',
   },
   timerValue: {
     fontSize: 30,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.9,
     lineHeight: 33,
   },
@@ -273,7 +275,7 @@ const styles = StyleSheet.create({
   detailValue: {
     flexShrink: 1,
     fontSize: 12.6,
-    fontWeight: '650',
+    fontWeight: '600',
     textAlign: 'right',
   },
   actions: {
@@ -291,7 +293,7 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 12.9,
-    fontWeight: '750',
+    fontWeight: '700',
   },
   exportActions: {
     gap: 9,

@@ -11,6 +11,7 @@ import Skeleton from '../components/ui/Skeleton'
 import { useApp } from '../contexts/AppContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { round, useResponsive } from '../theme/responsive'
+import { fontForWeight } from '../theme/tokens'
 import { matchesStatusFilter, statusMeta } from '../utils/attendance'
 import {
   dateKey,
@@ -168,7 +169,14 @@ export default function HistoryPage() {
               placeholder="Search hospital"
               placeholderTextColor={tokens.placeholder}
               accessibilityLabel="Search hospital"
-              style={[styles.searchInput, { color: tokens.ink, fontSize: round(13.2 * scale) }]}
+              style={[
+                styles.searchInput,
+                {
+                  color: tokens.ink,
+                  fontFamily: fontForWeight(400),
+                  fontSize: round(13.2 * scale),
+                },
+              ]}
               maxFontSizeMultiplier={1.4}
             />
             {query ? (
@@ -306,7 +314,7 @@ export default function HistoryPage() {
                   style={[
                     styles.monthOptionText,
                     { color: active ? tokens.violetInk : tokens.ink },
-                    active && { fontWeight: '750' },
+                    active && { fontWeight: '700' },
                   ]}
                 >
                   {formatMonthLabel(month)}
@@ -326,7 +334,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 21.3,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: -0.85,
   },
   tools: {
@@ -371,7 +379,7 @@ const styles = StyleSheet.create({
   monthValue: {
     flexShrink: 1,
     fontSize: 11.7,
-    fontWeight: '650',
+    fontWeight: '600',
   },
   chips: {
     flexDirection: 'row',
@@ -386,7 +394,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 11.1,
-    fontWeight: '650',
+    fontWeight: '600',
   },
   groups: {
     gap: 18,
@@ -396,7 +404,7 @@ const styles = StyleSheet.create({
   },
   groupTitle: {
     fontSize: 9.9,
-    fontWeight: '750',
+    fontWeight: '700',
     letterSpacing: 0.7,
   },
   records: {
@@ -426,6 +434,6 @@ const styles = StyleSheet.create({
   },
   monthOptionText: {
     fontSize: 13.2,
-    fontWeight: '650',
+    fontWeight: '600',
   },
 })

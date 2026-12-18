@@ -1,9 +1,10 @@
 // Metro configuration for the NARSync mobile workspace.
-// Expo is installed in an npm workspace, so dependencies are split between
-// frontend/mobile/node_modules (react/react-dom) and the root node_modules.
-// Watching the workspace root keeps Fast Refresh working across hoisted
-// packages, and pinning nodeModulesPaths makes Metro resolve the mobile copy of
-// react (19.3.0, matching Expo SDK 58) instead of the web dashboard's 19.3.1.
+// Expo is installed in an npm workspace, so some dependencies live in the
+// root node_modules. Watching the workspace root keeps Fast Refresh working
+// across hoisted packages, and nodeModulesPaths lists the mobile copy of
+// dependencies first. react/react-dom are pinned to 19.3.0 in both workspaces
+// so npm hoists a single copy at the workspace root (no duplicate React
+// installs).
 const { getDefaultConfig } = require('expo/metro-config')
 const path = require('path')
 
@@ -17,6 +18,6 @@ config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, 'node_modules'),
   path.resolve(workspaceRoot, 'node_modules'),
 ]
-config.resolver.disableHierarchicalLookup = true
+config.resolver.disableHierarchicalLookup = false
 
 module.exports = config

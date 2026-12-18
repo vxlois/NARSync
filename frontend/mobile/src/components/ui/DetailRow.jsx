@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   },
   value: {
     fontSize: 12.2,
-    fontWeight: '650',
+    fontWeight: '600',
     lineHeight: 17.7,
   },
   sub: {

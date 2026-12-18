@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import AttendanceProgress from '../components/AttendanceProgress'
 import FaceCamera from '../components/FaceCamera'
+import FaceShutter from '../components/FaceShutter'
 import InlineNotice from '../components/InlineNotice'
 import PageHeader from '../components/PageHeader'
 import AppText from '../components/ui/AppText'
@@ -22,22 +23,29 @@ import {
 } from '../utils/attendance'
 import { captureVerifiedFace } from '../utils/faceCheck'
 import { evaluateGeofence, formatDistance } from '../utils/geo'
-import { getCurrentPosition, locationErrorMessage } from '../utils/geolocation'
+import { getCurrentPosition, getSamplePosition } from '../utils/geolocation'
 
 export default function CapturePage() {
   const navigation = useNavigation()
   const route = useRoute()
   const { tokens } = useTheme()
   const { type, groupId: groupParam } = route.params || {}
-  const { student, getTodayRecord, setDraft, faceCompleted } = useApp()
+  const {
+    student,
+    getTodayRecord,
+    submitAttendance,
+    faceCompleted,
+    faceSignature,
+    settings,
+  } = useApp()
 
   const faceCameraRef = useRef(null)
   const [capturing, setCapturing] = useState(false)
   const [cameraReady, setCameraReady] = useState(false)
+  const [canCapture, setCanCapture] = useState(false)
   const [error, setError] = useState('')
   const [locationState, setLocationState] = useState('loading')
   const [locationReading, setLocationReading] = useState(null)
-  const [locationError, setLocationError] = useState('')
   const [locationAttempt, setLocationAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
 
@@ -51,8 +59,9 @@ export default function CapturePage() {
   const alreadyTimedOut = Boolean(groupRecord?.timeOut)
   const hasValidSchedule = Boolean(group?.session?.valid)
   const retrievedLocation = useMemo(() => (group ? getGroupLocation(group) : null), [group])
-  const timeInAccess = getTimeInAccess(group, now)
-  const timeOutAccess = getTimeOutAccess(group, now)
+  const bypassSchedule = Boolean(settings.localTestMode)
+  const timeInAccess = getTimeInAccess(group, now, { bypassSchedule })
+  const timeOutAccess = getTimeOutAccess(group, now, { bypassSchedule })
   const locationWarning = [
     'outside',
     'denied',
@@ -168,66 +177,98 @@ export default function CapturePage() {
       })
       .catch((locationFailure) => {
         if (cancelled) return
-        setLocationError(locationErrorMessage(locationFailure))
+
+        // Local testing fallback: use the saved duty-facility pin only when
+        // real GPS is unavailable, and mark the reading as a sample so it is
+        // never presented as a verified device location.
+        if (settings.localTestMode && settings.useSampleLocation) {
+          try {
+            const sample = getSamplePosition(retrievedLocation)
+            const geofence = evaluateGeofence(sample, retrievedLocation)
+            setLocationReading({ ...sample, geofence })
+            setLocationState('sample')
+            return
+          } catch {
+            // Fall through to the normal location error.
+          }
+        }
+
         setLocationState(locationFailure?.code || 'unavailable')
       })
 
     return () => {
       cancelled = true
     }
-  }, [cameraBlocked, retrievedLocation, locationAttempt])
+  }, [
+    cameraBlocked,
+    retrievedLocation,
+    locationAttempt,
+    settings.localTestMode,
+    settings.useSampleLocation,
+  ])
 
   const handleRefreshLocation = () => {
     if (locationLoading) return
-    setLocationError('')
     setLocationReading(null)
     setLocationState('loading')
     setLocationAttempt((attempt) => attempt + 1)
   }
 
   const handleCapture = async () => {
-    if (capturing || blockedReason || locationLoading || !cameraReady) return
+    if (
+      capturing ||
+      blockedReason ||
+      locationLoading ||
+      !cameraReady ||
+      !canCapture
+    ) {
+      return
+    }
     setError('')
     setCapturing(true)
 
     const { photo, faceResult, error: captureError } =
-      await captureVerifiedFace(faceCameraRef)
-    if (captureError) {
+      await captureVerifiedFace(faceCameraRef, {
+        referenceFace: faceSignature,
+        requireReferenceFace: true,
+      })
+    if (captureError || !photo?.uri) {
       setCapturing(false)
-      setError(captureError)
+      setError(captureError || 'The photo could not be captured. Please try again.')
       return
     }
 
     const available = Boolean(locationReading)
     const geofence = locationReading?.geofence ?? null
-    setDraft({
-      type,
-      groupId: group.id,
-      groupName: group.name,
-      studentId: student.id,
-      studentName: student.name,
-      faceVerified: faceResult.available ? faceResult.verified : true,
-      faceCheckAvailable: faceResult.available,
-      capturedAt: new Date().toISOString(),
-      image: photo.uri,
-      method: 'Camera capture',
-      locationAvailable: available,
-      locationVerified: Boolean(geofence?.verified),
-      withinGeofence: Boolean(geofence?.inside),
-      distanceToFacility: geofence?.distance ?? null,
-      locationRadius: geofence?.radius ?? retrievedLocation?.radius ?? null,
-      locationError: available ? '' : locationError,
-      locationName: available ? retrievedLocation.name : 'Location unavailable',
-      locationShortName: available
-        ? retrievedLocation.shortName
-        : 'Location unavailable',
-      address: available ? retrievedLocation.address : 'No location was retrieved.',
-      coords: available ? { ...locationReading.coords } : null,
-      accuracy: available ? locationReading.accuracy : null,
-    })
-
-    setCapturing(false)
-    navigation.navigate('Review', { type, groupId: group.id })
+    try {
+      const record = await submitAttendance({
+        type,
+        groupId: group.id,
+        evidence: {
+          at: new Date().toISOString(),
+          locationName: available ? retrievedLocation.name : 'Location unavailable',
+          address: available ? retrievedLocation.address : 'No location was retrieved.',
+          coords: available ? { ...locationReading.coords } : null,
+          accuracy: available ? locationReading.accuracy : null,
+          available,
+          withinGeofence: Boolean(geofence?.inside),
+          distanceToFacility: geofence?.distance ?? null,
+          locationSource: locationReading?.source || 'device',
+          photoLabel: 'Individual photo',
+          studentId: student.id,
+          faceVerified: Boolean(faceResult?.verified),
+          faceCheckAvailable: Boolean(faceResult?.available),
+          imageUri: photo.uri,
+        },
+      })
+      navigation.replace('Success', { recordId: record.id, type })
+    } catch (submissionError) {
+      setCapturing(false)
+      setError(
+        submissionError?.message ||
+          `${typeLabel} could not be submitted. Please try again.`,
+      )
+    }
   }
 
   const locationDistance = formatDistance(locationReading?.geofence?.distance)
@@ -237,6 +278,7 @@ export default function CapturePage() {
   const locationContent = (() => {
     switch (locationState) {
       case 'inside':
+      case 'sample':
         return {
           lead: "You're at ",
           strong: locationShortName,
@@ -349,47 +391,33 @@ export default function CapturePage() {
         )}
       </Pressable>
 
-      <View style={styles.intro}>
-        <AppText style={[styles.introTitle, { color: tokens.ink }]}>
-          Center your face in the circle
-        </AppText>
-        <AppText style={[styles.introText, { color: tokens.muted }]}>
-          Look straight at the camera
-        </AppText>
-      </View>
-
-      <FaceCamera ref={faceCameraRef} onReady={() => setCameraReady(true)} />
-
-      <AppText style={[styles.tip, { color: tokens.muted }]}>
-        Tip: no mask, hat or glasses
-      </AppText>
+      <FaceCamera
+        ref={faceCameraRef}
+        referenceFace={faceSignature}
+        requireReferenceFace
+        onReady={() => setCameraReady(true)}
+        onStatusChange={(status) => setCanCapture(status.canCapture)}
+      />
 
       {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
 
-      <View style={styles.shutter}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Take photo"
-          disabled={capturing || locationLoading || !cameraReady}
+      <View style={styles.footer}>
+        <FaceShutter
           onPress={handleCapture}
-          style={({ pressed }) => [
-            styles.shutterButton,
-            { borderColor: tokens.white },
-            pressed && !capturing && styles.shutterPressed,
-            (capturing || locationLoading || !cameraReady) && styles.shutterDisabled,
-          ]}
-        >
-          <View style={[styles.shutterInner, { backgroundColor: tokens.white }]} />
-        </Pressable>
-        <AppText style={[styles.shutterText, { color: tokens.muted }]}>
-          {locationLoading
-            ? 'Checking your location…'
-            : capturing
-              ? 'Checking your photo…'
-              : cameraReady
-                ? 'Tap to take photo'
-                : 'Starting camera…'}
-        </AppText>
+          disabled={capturing || locationLoading || !cameraReady || !canCapture}
+          loading={capturing}
+          label={
+            locationLoading
+              ? 'Checking your location…'
+              : capturing
+                ? 'Checking your photo…'
+                : !cameraReady
+                  ? 'Starting camera…'
+                  : canCapture
+                    ? 'Tap to take photo'
+                    : 'Center your face to capture'
+          }
+        />
       </View>
     </Screen>
   )
@@ -427,55 +455,7 @@ const styles = StyleSheet.create({
     fontSize: 11.1,
     fontWeight: '800',
   },
-  intro: {
-    alignItems: 'center',
-    gap: 2,
-  },
-  introTitle: {
-    fontSize: 16.5,
-    fontWeight: '750',
-    letterSpacing: -0.4,
-  },
-  introText: {
-    fontSize: 11.4,
-  },
-  tip: {
-    fontSize: 10.5,
-    textAlign: 'center',
-  },
-  shutter: {
-    alignItems: 'center',
-    gap: 8,
+  footer: {
     marginTop: 'auto',
-    paddingTop: 4,
-  },
-  shutterButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 74,
-    height: 74,
-    borderWidth: 4,
-    borderRadius: 37,
-    backgroundColor: '#171221',
-    shadowColor: '#171221',
-    shadowOpacity: 0.35,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
-  },
-  shutterPressed: {
-    transform: [{ scale: 0.96 }],
-  },
-  shutterDisabled: {
-    opacity: 0.5,
-  },
-  shutterInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-  },
-  shutterText: {
-    fontSize: 11.1,
-    fontWeight: '600',
   },
 })
